@@ -127,7 +127,7 @@ footer{color:var(--mute);font-size:14px;padding:6px 4px;max-width:78ch}
     <div><span class="mute" id="leadl">Difference</span><b id="lead">–</b></div>
     <div><span class="mute" id="gapl">Coinbase gap</span><b id="gap">–</b></div>
   </div>
-  <div class="line"><div class="seg tf" id="tfs" role="group" aria-label="Candle size"><button data-t="60">1m</button><button data-t="300">5m</button><button data-t="900">15m</button><button data-t="3600">1h</button><button data-t="86400">1d</button></div><div class="seg tf" role="group" aria-label="Zoom"><button id="zo" aria-label="Zoom out">−</button><button id="zi" aria-label="Zoom in">+</button><button id="zr" hidden>Reset</button></div><div class="seg tf" id="tools" role="group" aria-label="Draw on the chart"><button data-k="s" aria-pressed="false">Support</button><button data-k="r" aria-pressed="false">Resistance</button><button id="dc" hidden>Clear</button></div><span id="state" class="wait">Connecting</span></div>
+  <div class="line"><div class="seg tf" id="tfs" role="group" aria-label="Candle size"><button data-t="5">5s</button><button data-t="10">10s</button><button data-t="60">1m</button><button data-t="300">5m</button><button data-t="900">15m</button><button data-t="3600">1h</button><button data-t="86400">1d</button></div><div class="seg tf" role="group" aria-label="Zoom"><button id="zo" aria-label="Zoom out">−</button><button id="zi" aria-label="Zoom in">+</button><button id="zr" hidden>Reset</button></div><div class="seg tf" id="tools" role="group" aria-label="Draw on the chart"><button data-k="s" aria-pressed="false">Support</button><button data-k="r" aria-pressed="false">Resistance</button><button id="dc" hidden>Clear</button></div><span id="state" class="wait">Connecting</span></div>
   <p class="mute" id="gapt" style="margin-top:10px">Comparing Coinbase with Polymarket</p>
   <svg id="chart" role="img" aria-label="Coinbase candles and volume with Polymarket's price and the target. Scroll or pinch to zoom, drag to move. Press Support or Resistance to draw on it."></svg>
   <div class="key">
@@ -268,7 +268,7 @@ const load = (k, d) => { try { return JSON.parse(localStorage.getItem('kexftp:' 
 const save = (k, v) => { try { localStorage.setItem('kexftp:' + k, JSON.stringify(v)); } catch {} };
 const cfg = Object.assign({ coin: 'btc', win: 300, hrs: 6, stake: 10, fee: .11, sound: false, tf: 60 }, load('cfg', {})); if (!SHOW_COINS.includes(cfg.coin)) cfg.coin = 'btc';
 if (!COINS[cfg.coin]) cfg.coin = 'btc'; if (!RULES[cfg.win]) cfg.win = 300;
-const TF = { 60: ['1 minute', 0, ''], 300: ['5 minute', 36, '1M'], 900: ['15 minute', 44, '15M'], 3600: ['1 hour', 48, '1H'], 86400: ['1 day', 60, '1D'] }; // name, candles shown, size of the blue line's older steps
+const TF = { 5: ['5 second', 54, ''], 10: ['10 second', 54, ''], 60: ['1 minute', 0, ''], 300: ['5 minute', 36, '1M'], 900: ['15 minute', 44, '15M'], 3600: ['1 hour', 48, '1H'], 86400: ['1 day', 60, '1D'] }; // name, candles shown, size of the blue line's older steps
 if (!TF[cfg.tf]) cfg.tf = 60;
 let skew = 0, gen = 0, cur = null, all = false, alerted = '';
 const now = () => (Date.now() + skew) / 1000;
@@ -282,7 +282,7 @@ const get = async u => {
   if (!r.ok) throw Error(r.status); return r.json();
 };
 const pool = async (list, n, f) => { let i = 0; await Promise.all(Array.from({ length: n }, async () => { while (i < list.length) await f(list[i++]); })); };
-const clock = s => new Date(s * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const clock = (s, sec) => new Date(s * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', ...(sec && { second: '2-digit' }) });
 const usd = (x, dp) => '$' + x.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp });
 const money = x => (x >= 0 ? '+' : '−') + '$' + Math.abs(x).toFixed(2);
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
@@ -338,12 +338,12 @@ const deep = {}, poly = { btc: new Map(), eth: new Map(), sol: new Map() }, bars
 const barsOf = (coin, tf) => bars[coin + tf] = bars[coin + tf] || new Map();
 const usual = (m, small) => { // the stretch of time the chart shows before any zooming
   const tf = cfg.tf; if (tf === 60) { const z = m.start + m.win; return [z - span(m) * (small ? (m.win === 900 ? .5 : .65) : 1), z]; }
-  const z = Math.max(m.start + m.win, (Math.floor(now() / tf) + 1) * tf); return [(Math.floor(now() / tf) + 1 - Math.round(TF[tf][1] * (small ? .6 : 1))) * tf, z];
+  const z = tf < 60 ? (Math.floor(now() / tf) + 3) * tf : Math.max(m.start + m.win, (Math.floor(now() / tf) + 1) * tf); return [(Math.floor(now() / tf) + 1 - Math.round(TF[tf][1] * (small ? .6 : 1))) * tf, z];
 };
-const MOST = 300, zooms = {}; // candles back you can look; the zoom of each candle size: { len, end }, end = null follows the live price
+const MOST = 300, most = tf => ({ 5: 240, 10: 180 })[tf] || MOST, zooms = {}; // candles back you can look; the zoom of each candle size: { len, end }, end = null follows the live price
 const view = (m, small) => { const u = usual(m, small), q = zooms[cfg.tf]; if (!q) return u; const z = q.end == null ? u[1] : Math.min(q.end, u[1]); return [z - q.len, z]; };
-function zoomTo(m, small, len, end) { // keeps the view between 6 candles and MOST candles back
-  const tf = cfg.tf, [, last] = usual(m, small), first = (Math.floor(now() / tf) - MOST + 3) * tf; len = Math.max(6 * tf, Math.min(last - first, len));
+function zoomTo(m, small, len, end) { // keeps the view between 6 candles and the most candles back
+  const tf = cfg.tf, [, last] = usual(m, small), first = (Math.floor(now() / tf) - most(tf) + 3) * tf; len = Math.max(6 * tf, Math.min(last - first, len));
   if (end != null && end > last - len * .04) end = null; if (end != null) end = Math.max(first + len, end); zooms[tf] = { len, end };
 }
 const span = m => (m.win === 300 ? 1800 : 3600), from = m => m.start + m.win - span(m);
@@ -364,9 +364,38 @@ const liveDeep = () => cur && cfg.tf === 60 && once('d' + cur.coin, async () => 
 // Coinbase's live stream: every trade as it happens. Asking for candles is the starting point, the check, and the backup.
 const CS = { ws: null, coin: '', heard: 0, tries: 0, made: 0 }, tick = { btc: null, eth: null, sol: null };
 const streaming = coin => !!CS.ws && CS.ws.readyState === 1 && CS.coin === coin && Date.now() - CS.heard < 6000;
+// Coinbase's smallest ready-made candle is 1 minute, so the 5 and 10 second ones are made here from its trades. Trades are
+// numbered without gaps, so it is known which are missing: those are asked for, and candles before them stay hidden.
+const SHORT = [5, 10], tape = {};
+function taped(coin, id, price, t, size) {
+  const T = tape[coin] = tape[coin] || { seen: new Set(), low: id, top: id }; if (T.seen.has(id)) return; T.seen.add(id); if (T.seen.size % 5000 === 0) trim(coin);
+  if (id > T.top + 1) { T.low = id; if (cfg.tf < 60) setTimeout(liveBars); } T.top = Math.max(T.top, id); // a gap: everything before it waits until it is filled
+  while (T.seen.has(T.low - 1)) T.low--;
+  for (const tf of SHORT) { // a candle: open, high, low, close, volume, and its first and last trade numbers
+    const M = barsOf(coin, tf), k = Math.floor(t / tf) * tf, b = M.get(k); if (!b) { M.set(k, [price, price, price, price, size, id, id]); continue; }
+    b[1] = Math.max(b[1], price); b[2] = Math.min(b[2], price); b[4] += size; if (id < b[5]) { b[0] = price; b[5] = id; } if (id > b[6]) { b[3] = price; b[6] = id; }
+  }
+}
+const lowest = coin => { const T = tape[coin]; if (T) for (const [k, b] of barsOf(coin, 5)) if (b[5] <= T.low && T.low <= b[6]) return k + 5; return Infinity; }; // the first 5 seconds that are complete
+const trim = coin => { // keeps about half an hour
+  const T = tape[coin], old = Math.max(...barsOf(coin, 5).keys()) - 2000; for (const tf of SHORT) { const M = barsOf(coin, tf); for (const k of M.keys()) if (k < old) M.delete(k); }
+  const keep = Math.min(...[...barsOf(coin, 10).values()].map(b => b[5])); for (const id of T.seen) if (id < keep) T.seen.delete(id); T.low = Math.max(T.low, keep);
+};
+const liveTape = coin => once('t' + coin, async () => { // older trades, 1,000 at a time (about a minute and a half), and the newest ones while the live stream is down
+  const url = `${CB}/products/${coin.toUpperCase()}-USD/trades?limit=1000`, page = async after => { for (const x of await get(url + (after ? '&after=' + after : ''))) taped(coin, x.trade_id, +x.price, Date.parse(x.time) / 1000, +x.size || 0); };
+  if (!streaming(coin) || !tape[coin]) { await page(); for (const tf of SHORT) barsOf(coin, tf).at = Math.floor(now()); }
+  for (let i = 0; i < 4 && cur && cur.coin === coin && cfg.tf < 60; i++) {
+    const T = tape[coin], a = Math.max(view(cur)[0], now() - (most(cfg.tf) - 2) * cfg.tf), from = lowest(coin); if (from <= a) break;
+    const each = (now() - from) / (T.top - T.low) * 1000, n = from < Infinity && T.top - T.low > 500 ? Math.max(1, Math.min(4, Math.ceil((from - a) / each))) : 1, was = T.low; await Promise.all(Array.from({ length: n }, (_, j) => page(T.low - 1000 * j))); while (T.seen.has(T.low - 1)) T.low--; soon(); if (T.low === was) break;
+  }
+});
+const whole = (coin, tf) => { // the candles that are complete, with a flat one where nobody traded
+  const from = Math.ceil(lowest(coin) / tf) * tf, M = barsOf(coin, tf), out = []; let last = null;
+  for (const k of [...M.keys()].filter(k => k >= from).sort((a, b) => a - b)) { if (last != null) for (let q = last + tf; q < k; q += tf) { const c = M.get(last)[3]; out.push([q, [c, c, c, c, 0]]); } out.push([k, M.get(k)]); last = k; } return out;
+};
 function trade(coin, id, price, t, size = 0) { // t: seconds
   const old = tick[coin]; if (!(price > 0) || !t || (old && id <= old.id)) return; tick[coin] = { id, p: price, t };
-  for (const tf of Object.keys(TF)) { const M = bars[coin + tf]; if (!M || !M.size) continue; const k = Math.floor(t / tf) * tf, b = M.get(k); if (b) { b[1] = Math.max(b[1], price); b[2] = Math.min(b[2], price); b[3] = price; b[4] += size; } else if (M.has(k - tf)) M.set(k, [price, price, price, price, size]); }
+  taped(coin, id, price, t, size); for (const tf of Object.keys(TF)) { const M = bars[coin + tf]; if (tf < 60 || !M || !M.size) continue; const k = Math.floor(t / tf) * tf, b = M.get(k); if (b) { b[1] = Math.max(b[1], price); b[2] = Math.min(b[2], price); b[3] = price; b[4] += size; } else if (M.has(k - tf)) M.set(k, [price, price, price, price, size]); }
   soon();
 }
 function stream() { // opens, repairs and re-points the connection; called once a second
@@ -383,13 +412,13 @@ function stream() { // opens, repairs and re-points the connection; called once 
   } else if (CS.ws.readyState === 1 && CS.coin !== coin) { if (CS.coin) ask('unsubscribe', CS.coin); CS.coin = coin; tick[coin] = null; ask('subscribe', coin); }
 }
 let queued = false; const soon = () => { if (queued || document.hidden) return; queued = true; setTimeout(() => requestAnimationFrame(() => { queued = false; if (cur && cur.coin === cfg.coin) { gapline(cur); draw(cur); } }), 90); };
-const liveBars = () => cur && once('b' + cur.coin + cfg.tf, async () => {
+const liveBars = () => cur && (cfg.tf < 60 ? liveTape(cur.coin) : once('b' + cur.coin + cfg.tf, async () => {
   const m = cur, tf = cfg.tf, M = barsOf(m.coin, tf), t = Math.floor(now()), k = Math.floor(t / tf) * tf, a = Math.max(Math.floor(view(m)[0] / tf), k / tf - MOST + 2) * tf, full = !M.has(k - 2 * tf) || !(M.from <= a);
   if (!full && streaming(m.coin) && t - (M.at || 0) < 15) return;
   const d = await get(`${CB}/products/${m.coin.toUpperCase()}-USD/candles?granularity=${tf}&start=${full ? a : k - 2 * tf}&end=${t}`), last = tick[m.coin];
   if (full && d.length) M.from = Math.min(a, M.from ?? a); for (const [s, l, h, o, c, v] of d) { const b = M.get(s), newer = last && last.t >= t && Math.floor(last.t / tf) * tf === s; M.set(s, newer ? [o, Math.max(h, b ? b[1] : last.p, last.p), Math.min(l, b ? b[2] : last.p, last.p), last.p, Math.max(v, b ? b[4] : 0)] : [o, h, l, c, s === k && b ? Math.max(v, b[4]) : v]); } if (d.length) M.at = t;
   for (const s of M.keys()) if (s < t - (MOST + 10) * tf) M.delete(s);
-});
+}));
 const coinbase = coin => { // the newest Coinbase price, or null when it is old
   if (streaming(coin) && tick[coin]) return tick[coin].p; const M = barsOf(coin, cfg.tf); if (now() - (M.at || 0) > 20) return null; const k = [...M.keys()].reduce((a, b) => Math.max(a, b), 0); return M.get(k)?.[3] ?? null;
 };
@@ -566,7 +595,7 @@ const sv = (p, tag, at, text) => { const e = document.createElementNS(NS, tag); 
 function draw(m) {
   const g = $('chart'), W = g.clientWidth, H = g.clientHeight; if (!W) return;
   const small = W < 560, tf = cfg.tf, [a, z] = view(m, small), len = z - a, dp = m.coin === 'sol' ? 2 : m.coin === 'eth' ? 1 : 0;
-  const B = [...barsOf(m.coin, tf)].filter(b => b[0] + tf > a && b[0] < z), a0 = a - Math.max(20, tf === 60 ? 20 : tf), z0 = z + (tf === 60 ? 20 : tf), here = z > m.start && a < m.start + m.win; let L = [...poly[m.coin]].filter(p => p[0] >= a0 && p[0] <= z0).sort((x, y) => x[0] - y[0]);
+  const B = (tf < 60 ? whole(m.coin, tf) : [...barsOf(m.coin, tf)]).filter(b => b[0] + tf > a && b[0] < z), a0 = a - Math.max(20, tf === 60 ? 20 : tf), z0 = z + (tf === 60 ? 20 : tf), here = z > m.start && a < m.start + m.win; let L = [...poly[m.coin]].filter(p => p[0] >= a0 && p[0] <= z0).sort((x, y) => x[0] - y[0]);
   if (tf > 60) { const gap = tf === 300 ? 60 : tf, first = L.length ? L[0][0] : z0, old = (past[m.coin + tf]?.L || []).filter(p => p[0] >= a0 && p[0] < first); let was = -1e12; L = [...old, ...L.filter((p, i) => i === L.length - 1 || p[0] - was >= gap && (was = p[0]))]; }
   g.replaceChildren(); if (!B.length && !L.length) { sv(g, 'text', { x: W / 2, y: H / 2, 'text-anchor': 'middle' }, 'Loading prices'); return; }
   let lo = Infinity, hi = -Infinity; const see = v => { lo = Math.min(lo, v); hi = Math.max(hi, v); }; B.forEach(b => { see(b[1][2]); see(b[1][1]); }); L.forEach(p => see(p[1])); const wide = (hi - lo) * 1.5, far = m.line && !here && (m.line > hi + wide ? 1 : m.line < lo - wide ? -1 : 0); if (m.line && !far) see(m.line); // the target is always on the chart: at its price, or at the edge when you look far back
@@ -576,8 +605,8 @@ function draw(m) {
   sv(clip, 'rect', { x: X(m.start), y: 6, width: Math.max(3, X(m.start + m.win) - X(m.start)), height: base - 6, rx: Math.min(10, (X(m.start + m.win) - X(m.start)) / 2), fill: 'var(--win)' });
   const raw = (hi - lo) / 4, mag = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].map(k => k * mag).find(k => k >= raw), tag = on(1) ? far ? edge : Y(m.line) : -99, levels = levelsOf(m, lo, hi, Y, tag), dpg = Math.max(dp, step < 1 ? Math.ceil(-Math.log10(step)) : 0);
   for (let v = Math.ceil(lo / step) * step; v < hi; v += step) { const y = Y(v); sv(clip, 'line', { x1: 0, x2: W - R, y1: y, y2: y, stroke: 'var(--rule)' }); if (Math.abs(y - tag) > 20 && levels.tags.every(t => Math.abs(y - t.y) > 20)) sv(g, 'text', { x: W - R + 10, y: y + 4.5 }, v.toLocaleString('en-US', { minimumFractionDigits: dpg, maximumFractionDigits: dpg })); }
-  const need = len / ((W - R) / 74), every = [60, 120, 300, 900, 1800, 3600, 7200, 14400, 21600, 43200, 86400, 172800, 604800, 1209600, 2592000].find(k => k >= need) || 2592000, off = new Date(a * 1000).getTimezoneOffset() * 60, stamp = s => tf === 86400 || every >= 86400 || (len > 90000 && new Date(s * 1000).getHours() === 0) ? new Date((tf === 86400 ? s + off : s) * 1000).toLocaleDateString([], { month: 'short', day: 'numeric' }) : clock(s).replace(/\s?[AP]M/i, '');
-  const shift = tf === 86400 ? 0 : off; for (let s = Math.ceil((a - shift) / every) * every + shift; s <= z; s += every) { const x = X(s); if (x > 24 && x < W - R + 1 && (s === z || X(z) - x > 30 || tf > 60)) sv(g, 'text', { x: Math.min(x, W - R - (s === z ? 0 : 18)), y: H - 6, 'text-anchor': s === z ? 'end' : 'middle' }, stamp(s)); }
+  const need = len / ((W - R) / 74), every = [5, 10, 15, 30, 60, 120, 300, 900, 1800, 3600, 7200, 14400, 21600, 43200, 86400, 172800, 604800, 1209600, 2592000].find(k => k >= need && (tf < 60 || k >= 60)) || 2592000, off = new Date(a * 1000).getTimezoneOffset() * 60, stamp = s => tf === 86400 || every >= 86400 || (len > 90000 && new Date(s * 1000).getHours() === 0) ? new Date((tf === 86400 ? s + off : s) * 1000).toLocaleDateString([], { month: 'short', day: 'numeric' }) : clock(s, every < 60).replace(/\s?[AP]M/i, '');
+  const shift = tf === 86400 ? 0 : off; for (let s = Math.ceil((a - shift) / every) * every + shift; s <= z; s += every) { const x = X(s); if (x > 24 && x < W - R + 1 && (s === z || X(z) - x > 30 || tf !== 60)) sv(g, 'text', { x: Math.min(x, W - R - (s === z ? 0 : 18)), y: H - 6, 'text-anchor': s === z ? 'end' : 'middle' }, stamp(s)); }
   sv(g, 'text', { x: W - R + 10, y: base - tall + 10 }, 'Volume'); sv(g, 'text', { x: W - R + 10, y: base - tall + 27, style: 'font-size:12px' }, vol((B.find(b => b[0] === Math.max(...B.map(q => q[0]))) || [0, [0, 0, 0, 0, 0]])[1][4] || 0));
   for (const [s, [o, h, l, c, v]] of B) { const k = Math.max(1, (v || 0) / most * tall); sv(clip, 'rect', { x: X(s + tf / 2) - w / 2, y: base - k, width: w, height: k, rx: Math.min(2, w / 3, k / 2), fill: c >= o ? 'var(--up)' : 'var(--down)', opacity: .5 }); }
   scale = { lo, hi, W: W - R, bot: H - bot, dp }; drawZones(clip, levels, W - R);
@@ -585,9 +614,9 @@ function draw(m) {
   drawLevels(g, levels, W - R, R);
   if (on(1)) { const y = far ? edge : Y(m.line); sv(g, 'line', { x1: 0, x2: W - R, y1: y, y2: y, stroke: 'var(--ink)', 'stroke-width': 1.8, 'stroke-dasharray': '6 5' }); sv(g, 'rect', { x: W - R + 4, y: y - 13, width: R - 4, height: 26, rx: 8, fill: 'var(--ink)' }); sv(g, 'text', { x: W - R / 2 + 2, y: y + 4.5, 'text-anchor': 'middle', style: 'fill:var(--card);font-weight:600' + (far ? ';font-size:12px' : '') }, (far ? far > 0 ? '▲ ' : '▼ ' : '') + m.line.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp })); }
   if (L.length) { const d = 'M' + L.map(p => X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join('L'), e = L[L.length - 1]; sv(clip, 'path', { d, fill: 'none', stroke: 'var(--card)', 'stroke-width': w < 6 ? 0 : 5.5, 'stroke-linejoin': 'round' }); sv(clip, 'path', { d, fill: 'none', stroke: 'var(--poly)', 'stroke-width': w < 4 ? 1.5 : 2.5, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }); if (e[0] <= z && now() - e[0] < 60) sv(g, 'circle', { cx: X(e[0]), cy: Y(e[1]), r: 6, fill: 'var(--poly)', stroke: 'var(--card)', 'stroke-width': 2.5 }); }
-  if (m.call && tf === 60 && X(m.start + m.call.q * 60) > 0 && X(m.start + m.call.q * 60) < W - R) { const x = X(m.start + m.call.q * 60); sv(g, 'line', { x1: x, x2: x, y1: 6, y2: H - bot, stroke: 'var(--ink)', 'stroke-width': 1.5 }); const lab = (m.call.d > 0 ? '▲' : '▼') + ' Called', right = x > W - R - 84; sv(g, 'text', { x: right ? x - 7 : x + 7, y: 22, 'text-anchor': right ? 'end' : 'start', style: 'fill:var(--ink);font-weight:600' }, lab); }
+  if (m.call && tf <= 60 && X(m.start + m.call.q * 60) > 0 && X(m.start + m.call.q * 60) < W - R) { const x = X(m.start + m.call.q * 60); sv(g, 'line', { x1: x, x2: x, y1: 6, y2: H - bot, stroke: 'var(--ink)', 'stroke-width': 1.5 }); const lab = (m.call.d > 0 ? '▲' : '▼') + ' Called', right = x > W - R - 84; sv(g, 'text', { x: right ? x - 7 : x + 7, y: 22, 'text-anchor': right ? 'end' : 'start', style: 'fill:var(--ink);font-weight:600' }, lab); }
   if (hover != null && hover < W - R && !tool && !edit) {
-    const s = a + hover / (W - R) * len, b = B.find(b => s >= b[0] && s < b[0] + tf), p = L.length ? L.reduce((q, r) => Math.abs(r[0] - s) < Math.abs(q[0] - s) ? r : q) : null, T = [tf === 86400 ? new Date((b ? b[0] + new Date(s * 1000).getTimezoneOffset() * 60 : s) * 1000).toLocaleDateString([], { month: 'short', day: 'numeric' }) : (len > 90000 ? new Date(s * 1000).toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' : '') + clock(tf > 60 && b ? b[0] : s)], f = v => usd(v, m.coin === 'sol' ? 3 : 2);
+    const s = a + hover / (W - R) * len, b = B.find(b => s >= b[0] && s < b[0] + tf), p = L.length ? L.reduce((q, r) => Math.abs(r[0] - s) < Math.abs(q[0] - s) ? r : q) : null, T = [tf === 86400 ? new Date((b ? b[0] + new Date(s * 1000).getTimezoneOffset() * 60 : s) * 1000).toLocaleDateString([], { month: 'short', day: 'numeric' }) : (len > 90000 ? new Date(s * 1000).toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' : '') + clock(tf !== 60 && b ? b[0] : s, tf < 60)], f = v => usd(v, m.coin === 'sol' ? 3 : 2);
     if (b) T.push('Coinbase ' + f(b[1][3]), 'High ' + f(b[1][1]), 'Low ' + f(b[1][2]), 'Volume ' + vol(b[1][4] || 0)); if (p && Math.abs(p[0] - s) < Math.max(30, tf)) { T.push('Polymarket ' + f(p[1])); sv(g, 'circle', { cx: X(p[0]), cy: Y(p[1]), r: 5, fill: 'var(--card)', stroke: 'var(--poly)', 'stroke-width': 2.5 }); }
     sv(g, 'line', { x1: hover, x2: hover, y1: 6, y2: base, stroke: 'var(--mute)', 'stroke-width': 1 }); const bw = 176, bx = hover > (W - R) / 2 ? hover - bw - 10 : hover + 10; sv(g, 'rect', { x: bx, y: 12, width: bw, height: T.length * 20 + 14, rx: 12, fill: 'var(--ink)' }); T.forEach((q, i) => sv(g, 'text', { x: bx + 13, y: 34 + i * 20, style: `fill:var(--card);font-weight:${i ? 500 : 600}` }, q));
   }
@@ -754,7 +783,7 @@ function showChat() {
 function ui() {
   $('coins').hidden = SHOW_COINS.length < 2; for (const b of $('coins').children) b.hidden = !SHOW_COINS.includes(b.dataset.c); for (const e of document.querySelectorAll('.othercoins')) e.hidden = SHOW_COINS.length < 2;
   for (const b of $('coins').children) b.setAttribute('aria-pressed', b.dataset.c === cfg.coin); for (const b of $('wins').children) b.setAttribute('aria-pressed', +b.dataset.w === cfg.win);
-  $('snd').setAttribute('aria-pressed', cfg.sound); for (const e of document.querySelectorAll('.callonly')) e.hidden = !COINS[cfg.coin].calls; for (const e of document.querySelectorAll('.record')) e.hidden = !SHOW_RECORD || !COINS[cfg.coin].calls; $('hrs').value = cfg.hrs; $('fee').value = cfg.fee; $('ck').textContent = `Coinbase ${cfg.coin.toUpperCase()}/USD, ${TF[cfg.tf][0]}`; $('pk').textContent = cfg.tf === 60 ? 'Polymarket price, a 60 second average' : 'Polymarket price'; for (const b of $('tfs').children) b.setAttribute('aria-pressed', +b.dataset.t === cfg.tf); save('cfg', cfg);
+  $('snd').setAttribute('aria-pressed', cfg.sound); for (const e of document.querySelectorAll('.callonly')) e.hidden = !COINS[cfg.coin].calls; for (const e of document.querySelectorAll('.record')) e.hidden = !SHOW_RECORD || !COINS[cfg.coin].calls; $('hrs').value = cfg.hrs; $('fee').value = cfg.fee; $('ck').textContent = `Coinbase ${cfg.coin.toUpperCase()}/USD, ${TF[cfg.tf][0]}`; $('pk').textContent = cfg.tf <= 60 ? 'Polymarket price, a 60 second average' : 'Polymarket price'; for (const b of $('tfs').children) b.setAttribute('aria-pressed', +b.dataset.t === cfg.tf); save('cfg', cfg);
 }
 const pick = () => { all = false; tool = sel = edit = undo = ghost = null; ui(); redraw(); paint(); record(); showChat(); liveChat(); if (T) { tell(''); usemarket(); } };
 $('coins').addEventListener('click', e => { const c = e.target.dataset.c; if (c && c !== cfg.coin) { cfg.coin = c; pick(); } });
