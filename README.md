@@ -18,7 +18,7 @@ The chat is the public comments on Polymarket's international site for the same 
 
 Polymarket US allows 25 requests a second from one internet connection. This page sends it about 2 a second, fewer in a hidden tab, none while a trade goes out, and rests when the limit was reached.
 
-Coinbase has no candles shorter than 1 minute, so the 5 and 10 second ones are built in the page from its live trades, plus the latest ones asked for when you open them. They go back about 20 and 30 minutes.
+Coinbase has no candles shorter than 1 minute, so the 15 second ones are built in the page from its live trades, plus the latest ones asked for when you open them. They go back about 30 minutes.
 
 Support and resistance lines and zones are kept in your browser. While the site is connected to KEX-FTP Trader, both show the same ones.
 

@@ -127,7 +127,7 @@ footer{color:var(--mute);font-size:14px;padding:6px 4px;max-width:78ch}
     <div><span class="mute" id="leadl">Difference</span><b id="lead">–</b></div>
     <div><span class="mute" id="gapl">Coinbase gap</span><b id="gap">–</b></div>
   </div>
-  <div class="line"><div class="seg tf" id="tfs" role="group" aria-label="Candle size"><button data-t="5">5s</button><button data-t="10">10s</button><button data-t="60">1m</button><button data-t="300">5m</button><button data-t="900">15m</button><button data-t="3600">1h</button><button data-t="86400">1d</button></div><div class="seg tf" role="group" aria-label="Zoom"><button id="zo" aria-label="Zoom out">−</button><button id="zi" aria-label="Zoom in">+</button><button id="zr" hidden>Reset</button></div><div class="seg tf" id="tools" role="group" aria-label="Draw on the chart"><button data-k="s" aria-pressed="false">Support</button><button data-k="r" aria-pressed="false">Resistance</button><button id="dc" hidden>Clear</button></div><span id="state" class="wait">Connecting</span></div>
+  <div class="line"><div class="seg tf" id="tfs" role="group" aria-label="Candle size"><button data-t="15">15s</button><button data-t="60">1m</button><button data-t="300">5m</button><button data-t="900">15m</button><button data-t="3600">1h</button><button data-t="86400">1d</button></div><div class="seg tf" role="group" aria-label="Zoom"><button id="zo" aria-label="Zoom out">−</button><button id="zi" aria-label="Zoom in">+</button><button id="zr" hidden>Reset</button></div><div class="seg tf" id="tools" role="group" aria-label="Draw on the chart"><button data-k="s" aria-pressed="false">Support</button><button data-k="r" aria-pressed="false">Resistance</button><button id="dc" hidden>Clear</button></div><span id="state" class="wait">Connecting</span></div>
   <p class="mute" id="gapt" style="margin-top:10px">Comparing Coinbase with Polymarket</p>
   <svg id="chart" role="img" aria-label="Coinbase candles and volume with Polymarket's price and the target. Scroll or pinch to zoom, drag to move. Press Support or Resistance to draw on it."></svg>
   <div class="key">
@@ -268,8 +268,8 @@ const load = (k, d) => { try { return JSON.parse(localStorage.getItem('kexftp:' 
 const save = (k, v) => { try { localStorage.setItem('kexftp:' + k, JSON.stringify(v)); } catch {} };
 const cfg = Object.assign({ coin: 'btc', win: 300, hrs: 6, stake: 10, fee: .11, sound: false, tf: 60 }, load('cfg', {})); if (!SHOW_COINS.includes(cfg.coin)) cfg.coin = 'btc';
 if (!COINS[cfg.coin]) cfg.coin = 'btc'; if (!RULES[cfg.win]) cfg.win = 300;
-const TF = { 5: ['5 second', 54, ''], 10: ['10 second', 54, ''], 60: ['1 minute', 0, ''], 300: ['5 minute', 36, '1M'], 900: ['15 minute', 44, '15M'], 3600: ['1 hour', 48, '1H'], 86400: ['1 day', 60, '1D'] }; // name, candles shown, size of the blue line's older steps
-if (!TF[cfg.tf]) cfg.tf = 60;
+const TF = { 15: ['15 second', 48, ''], 60: ['1 minute', 0, ''], 300: ['5 minute', 36, '1M'], 900: ['15 minute', 44, '15M'], 3600: ['1 hour', 48, '1H'], 86400: ['1 day', 60, '1D'] }; // name, candles shown, size of the blue line's older steps
+if (!TF[cfg.tf]) cfg.tf = cfg.tf < 60 ? 15 : 60;
 let skew = 0, gen = 0, cur = null, all = false, alerted = '';
 const now = () => (Date.now() + skew) / 1000;
 // Polymarket allows 25 requests a second from one internet connection, and KEX-FTP Trader's buys and sells count too.
@@ -340,7 +340,7 @@ const usual = (m, small) => { // the stretch of time the chart shows before any 
   const tf = cfg.tf; if (tf === 60) { const z = m.start + m.win; return [z - span(m) * (small ? (m.win === 900 ? .5 : .65) : 1), z]; }
   const z = tf < 60 ? (Math.floor(now() / tf) + 3) * tf : Math.max(m.start + m.win, (Math.floor(now() / tf) + 1) * tf); return [(Math.floor(now() / tf) + 1 - Math.round(TF[tf][1] * (small ? .6 : 1))) * tf, z];
 };
-const MOST = 300, most = tf => ({ 5: 240, 10: 180 })[tf] || MOST, zooms = {}; // candles back you can look; the zoom of each candle size: { len, end }, end = null follows the live price
+const MOST = 300, most = tf => tf < 60 ? 120 : MOST, zooms = {}; // candles back you can look; the zoom of each candle size: { len, end }, end = null follows the live price
 const view = (m, small) => { const u = usual(m, small), q = zooms[cfg.tf]; if (!q) return u; const z = q.end == null ? u[1] : Math.min(q.end, u[1]); return [z - q.len, z]; };
 function zoomTo(m, small, len, end) { // keeps the view between 6 candles and the most candles back
   const tf = cfg.tf, [, last] = usual(m, small), first = (Math.floor(now() / tf) - most(tf) + 3) * tf; len = Math.max(6 * tf, Math.min(last - first, len));
@@ -364,9 +364,9 @@ const liveDeep = () => cur && cfg.tf === 60 && once('d' + cur.coin, async () => 
 // Coinbase's live stream: every trade as it happens. Asking for candles is the starting point, the check, and the backup.
 const CS = { ws: null, coin: '', heard: 0, tries: 0, made: 0 }, tick = { btc: null, eth: null, sol: null };
 const streaming = coin => !!CS.ws && CS.ws.readyState === 1 && CS.coin === coin && Date.now() - CS.heard < 6000;
-// Coinbase's smallest ready-made candle is 1 minute, so the 5 and 10 second ones are made here from its trades. Trades are
+// Coinbase's smallest ready-made candle is 1 minute, so the 15 second ones are made here from its trades. Trades are
 // numbered without gaps, so it is known which are missing: those are asked for, and candles before them stay hidden.
-const SHORT = [5, 10], tape = {};
+const SHORT = [15], tape = {};
 function taped(coin, id, price, t, size) {
   const T = tape[coin] = tape[coin] || { seen: new Set(), low: id, top: id }; if (T.seen.has(id)) return; T.seen.add(id); if (T.seen.size % 5000 === 0) trim(coin);
   if (id > T.top + 1) { T.low = id; if (cfg.tf < 60) setTimeout(liveBars); } T.top = Math.max(T.top, id); // a gap: everything before it waits until it is filled
@@ -376,15 +376,15 @@ function taped(coin, id, price, t, size) {
     b[1] = Math.max(b[1], price); b[2] = Math.min(b[2], price); b[4] += size; if (id < b[5]) { b[0] = price; b[5] = id; } if (id > b[6]) { b[3] = price; b[6] = id; }
   }
 }
-const lowest = coin => { const T = tape[coin]; if (T) for (const [k, b] of barsOf(coin, 5)) if (b[5] <= T.low && T.low <= b[6]) return k + 5; return Infinity; }; // the first 5 seconds that are complete
+const lowest = coin => { const T = tape[coin]; if (T) for (const [k, b] of barsOf(coin, SHORT[0])) if (b[5] <= T.low && T.low <= b[6]) return k + SHORT[0]; return Infinity; }; // the start of the first complete candle
 const trim = coin => { // keeps about half an hour
-  const T = tape[coin], old = Math.max(...barsOf(coin, 5).keys()) - 2000; for (const tf of SHORT) { const M = barsOf(coin, tf); for (const k of M.keys()) if (k < old) M.delete(k); }
-  const keep = Math.min(...[...barsOf(coin, 10).values()].map(b => b[5])); for (const id of T.seen) if (id < keep) T.seen.delete(id); T.low = Math.max(T.low, keep);
+  const T = tape[coin], old = Math.max(...barsOf(coin, SHORT[0]).keys()) - 2000; for (const tf of SHORT) { const M = barsOf(coin, tf); for (const k of M.keys()) if (k < old) M.delete(k); }
+  const keep = Math.min(...[...barsOf(coin, SHORT[0]).values()].map(b => b[5])); for (const id of T.seen) if (id < keep) T.seen.delete(id); T.low = Math.max(T.low, keep);
 };
 const liveTape = coin => once('t' + coin, async () => { // older trades, 1,000 at a time (about a minute and a half), and the newest ones while the live stream is down
   const url = `${CB}/products/${coin.toUpperCase()}-USD/trades?limit=1000`, page = async after => { for (const x of await get(url + (after ? '&after=' + after : ''))) taped(coin, x.trade_id, +x.price, Date.parse(x.time) / 1000, +x.size || 0); };
   if (!streaming(coin) || !tape[coin]) { await page(); for (const tf of SHORT) barsOf(coin, tf).at = Math.floor(now()); }
-  for (let i = 0; i < 4 && cur && cur.coin === coin && cfg.tf < 60; i++) {
+  for (let i = 0; i < 3 && cur && cur.coin === coin && cfg.tf < 60; i++) {
     const T = tape[coin], a = Math.max(view(cur)[0], now() - (most(cfg.tf) - 2) * cfg.tf), from = lowest(coin); if (from <= a) break;
     const each = (now() - from) / (T.top - T.low) * 1000, n = from < Infinity && T.top - T.low > 500 ? Math.max(1, Math.min(4, Math.ceil((from - a) / each))) : 1, was = T.low; await Promise.all(Array.from({ length: n }, (_, j) => page(T.low - 1000 * j))); while (T.seen.has(T.low - 1)) T.low--; soon(); if (T.low === was) break;
   }
