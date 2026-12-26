@@ -24,6 +24,6 @@ The track record is hidden. To bring it back, set `SHOW_RECORD` to `true` in `in
 
 ## Changing the rules
 
-The rules are in `RULES`, in the script marked `engine`. Live calls and the track record use the same rules. After a change, also change `rec1:` to `rec2:` (one place, in `KEY`), so old saved results are worked out again.
+The rules are in `RULES`, in the script marked `engine`. Live calls and the track record use the same rules. After a change, also change `rec2:` to `rec3:` (one place, in `KEY`), so old saved results are worked out again.
 
 For research and education. Not financial advice. No rule here has a proven profit.

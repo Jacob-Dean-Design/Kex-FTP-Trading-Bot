@@ -76,7 +76,7 @@ details{background:var(--card);border-radius:22px}
 summary{list-style:none;cursor:pointer;padding:18px clamp(18px,2.6vw,28px);font-weight:600;display:flex;justify-content:space-between;align-items:center;min-height:60px;border-radius:22px}
 summary::-webkit-details-marker{display:none}summary::after{content:"+";font-size:24px;font-weight:400;line-height:1;color:var(--mute)}details[open] summary::after{content:"\2212"}
 .body{padding:0 clamp(18px,2.6vw,28px) 24px}
-.rules,.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 40px;margin-top:14px}
+.rules,.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:20px 40px;margin-top:14px}
 .rules ul{list-style:none;margin:8px 0 0;padding:0}.rules li{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:4px;padding:9px 0;border-top:1px solid var(--rule);color:var(--mute)}.rules li.ok{color:var(--ink)}.rules li b{font-weight:600}
 .cols{font-size:15px}
 footer{color:var(--mute);font-size:14px;padding:6px 4px;max-width:78ch}
@@ -157,7 +157,8 @@ footer{color:var(--mute);font-size:14px;padding:6px 4px;max-width:78ch}
 
 <details class="callonly"><summary>How calls are made</summary><div class="body"><p class="mute" id="rnote"></p><div class="rules" id="rules"></div></div></details>
 <details><summary>How far to trust this</summary><div class="body cols">
-  <p><b>None of these rules has a proven profit.</b> On 17,797 Bitcoin 5 minute markets from 22 October to 24 December 2026, the two 5 minute rules made 1,018 calls and 89.5% were right. After app fees that averaged +1.2 cents a contract, with a likely range of −0.5 to +2.6. The range includes losing money.</p>
+  <p><b>None of these rules has a proven profit.</b> Strong favorite and Evening surge: on 17,797 Bitcoin 5 minute markets from 22 October to 24 December 2026, they made 1,018 calls and 89.5% were right. After app fees that averaged +1.2 cents a contract, with a likely range of −0.5 to +2.6. The range includes losing money.</p>
+  <p><b>All three agree is tested, not proven.</b> It was chosen on 40 days, then checked on 1 to 25 December: 156 calls, 98.1% right, +4.6 cents a contract after app fees, with a likely range of +2.7 to +6.4. One wrong call costs about as much as 14 right ones earn, so a few extra losses would erase that.</p>
   <p><b>A high win rate is not the same as profit.</b> A call bought at 91 cents wins 9 cents or loses 91, so about 92 in 100 must be right just to break even.</p>
   <p><b>The 15 minute rules are weaker.</b> On 30 unseen days of Bitcoin markets they averaged about +1 cent a contract at API fees, with ranges from about −3 to +4. They were tested every 10 seconds; this page checks once a minute.</p>
   <p><b>Ethereum and Solana have no calls yet.</b> The rules were built on Bitcoin. Calls for the other two stay off until rules have been tested on their own past markets.</p>
@@ -203,6 +204,7 @@ const Engine = (() => {
     300: [
       { id: 'fav', name: 'Strong favorite', test: x => [time(x, 2, 3), price(x, .88, .94), edge(x, .05)] },
       { id: 'surge', name: 'Evening surge', test: x => [[nyHour(x.start) >= 16, '4 PM to midnight, New York time', nyHour(x.start) >= 16 ? 'Yes' : 'No'], time(x, 4, 4), price(x, .65, .80), [x.ch >= .12 - EPS, 'Price up 12¢ or more in a minute', Number.isFinite(x.ch) ? (x.ch >= 0 ? '+' : '−') + Math.abs(Math.round(x.ch * 100)) + '¢' : '–']] },
+      { id: 'trio', name: 'All three agree', test: x => [time(x, 3, 3), price(x, .88, .96), edge(x, .02), [x.eth >= .9 - EPS, 'Ethereum’s market at 90¢ or more', c(x.eth)], [x.sol >= .9 - EPS, 'Solana’s market at 90¢ or more', c(x.sol)]] },
     ],
     900: [
       { id: 'trend', name: 'Strong trend', test: x => [time(x, 3, 8), price(x, .85, .95), edge(x, .03), move(x, 300, 2), move(x, 60, 1), spread(x)] },
@@ -212,16 +214,17 @@ const Engine = (() => {
   const good = r => r && r[0] + r[1] >= .99 - EPS && r[0] + r[1] <= 1.05 + EPS;
   const mid = (r, d) => { if (!good(r)) return NaN; const m = (r[0] + 1 - r[1]) / 2; return d > 0 ? m : 1 - m; };
   // rows[i] = [cost of Up, cost of Down] at the end of minute i + 1; the running minute holds the latest price.
-  function side(P, start, win, t, rows, i, d) {
+  // others: the same minutes for Ethereum and Solana, { eth: rows, sol: rows }. Only the Bitcoin 5 minute rules use them.
+  function side(P, start, win, t, rows, i, d, others) {
     const m = model(P, start, win, t), r = rows[i], px = mid(r, d);
-    return { start, t, d, px, cost: r ? r[d > 0 ? 0 : 1] : NaN, spread: good(r) ? r[0] + r[1] - 1 : NaN, ch: px - mid(rows[i - 1], d), p: m ? (d > 0 ? m.up : 1 - m.up) : NaN,
+    return { start, t, d, px, cost: r ? r[d > 0 ? 0 : 1] : NaN, spread: good(r) ? r[0] + r[1] - 1 : NaN, ch: px - mid(rows[i - 1], d), eth: mid(others?.eth?.[i], d), sol: mid(others?.sol?.[i], d), p: m ? (d > 0 ? m.up : 1 - m.up) : NaN,
       mo: k => { const a = P(start + t - k), b = P(start + t); return m && a && b ? d * Math.log(b / a) / m.sd / Math.sqrt(k) : NaN; } };
   }
   // First minute mark that passes every test of a rule makes the call. upTo: seconds into the market.
-  function judge(P, start, win, rows, upTo) {
+  function judge(P, start, win, rows, upTo, others) {
     for (let q = 1; q * 60 <= upTo && q * 60 < win; q++) for (const d of [1, -1]) {
       const px = mid(rows[q - 1], d); if (!(px >= .6)) continue;
-      const x = side(P, start, win, q * 60, rows, q - 1, d);
+      const x = side(P, start, win, q * 60, rows, q - 1, d, others);
       for (const R of RULES[win]) if (R.test(x).every(k => k[0])) return { rule: R.id, d, q, cost: x.cost };
     }
     return null;
@@ -278,10 +281,15 @@ async function markets(coin, win, starts) {
 }
 
 // ---------- Live market ----------
-function fresh() { const s = Math.floor(now() / cfg.win) * cfg.win; return { coin: cfg.coin, win: cfg.win, start: s, rows: [], line: null, call: null, checked: 0, priceAt: 0, secAt: 0, shown: 0 }; }
+function fresh() { const s = Math.floor(now() / cfg.win) * cfg.win; return { coin: cfg.coin, win: cfg.win, start: s, rows: [], line: null, call: null, checked: 0, priceAt: 0, secAt: 0, shown: 0, others: {}, othersAt: 0 }; }
 async function livePrices() {
   const m = cur; if (!m) return; const t = now();
   try { const r = await history(m.coin, m.win, m.start, Math.max(Math.floor(t), m.start + 5)); if (m === cur && r.length) { m.rows = r; m.priceAt = t; } } catch {}
+}
+const trio = m => m.coin === 'btc' && m.win === 300;
+async function liveOthers() { // Ethereum and Solana prices, around minute 3 or while the rules are open
+  const m = cur; if (!m || !trio(m)) return; const t = now(), sec = t - m.start; if (!(sec >= 150 && m.othersAt < m.start + 182) && !$('rules').closest('details').open) return;
+  await once('others', async () => { const [eth, sol] = await Promise.all(['eth', 'sol'].map(c => history(c, m.win, m.start, Math.max(Math.floor(t), m.start + 5)))); m.others = { eth, sol }; if (t < m.start + 181.5 || eth[2] && sol[2]) m.othersAt = t; });
 }
 async function liveSecs() {
   const m = cur; if (!m) return; const M = secs[m.coin], end = Math.floor(now());
@@ -348,7 +356,8 @@ const livePast = () => cur && cfg.tf > 60 && once('q' + cur.coin + cfg.tf, async
 function decide(m) { // at each minute mark, once both feeds have passed it
   if (!COINS[m.coin].calls) return; const q = Math.min(Math.floor((now() - m.start) / 60), m.win / 60 - 1); if (m.call || q <= m.checked) return;
   const at = m.start + q * 60; if (m.priceAt < at + 1.5 || !secs[m.coin].has(at) || !m.rows[q - 1]) return;
-  m.checked = q; m.call = judge(reader(m.coin), m.start, m.win, m.rows, q * 60);
+  if (trio(m) && q >= 3 && m.othersAt < m.start + 181.5 && now() < at + 10) return; // wait a moment for the other two coins
+  m.checked = q; m.call = judge(reader(m.coin), m.start, m.win, m.rows, q * 60, m.others);
   const key = m.coin + m.win + m.start;
   if (m.call && alerted !== key) { alerted = key; if (cfg.sound && now() - at < 20) beep(m.call.d); }
 }
@@ -384,7 +393,7 @@ function paint() {
   const last = m.secAt, md = last > m.start ? model(P, m.start, m.win, Math.min(last - m.start, m.win - 1)) : null;
   pub = okP && r ? { UP: Math.round(r[0] * 100), DOWN: Math.round(r[1] * 100) } : {}; ticket(); $('fair').textContent = md && okS ? Math.round(md.up * 100) + '%' : '–';
   if ($('rules').closest('details').open) {
-    const d = r && mid(r, 1) >= .5 ? 1 : -1, x = side(P, m.start, m.win, Math.max(0, Math.min(last - m.start, m.win - 1)), m.rows, m.rows.length - 1, d);
+    const d = r && mid(r, 1) >= .5 ? 1 : -1, x = side(P, m.start, m.win, Math.max(0, Math.min(last - m.start, m.win - 1)), m.rows, m.rows.length - 1, d, m.others);
     $('rnote').textContent = `A call needs every test of one rule to pass at a minute mark. Shown live for ${d > 0 ? 'Up' : 'Down'}, the side ahead.`;
     $('rules').replaceChildren(...RULES[m.win].map(R => { const a = el('article'), u = el('ul'); a.append(el('h3', R.name), u); for (const [ok, label, val] of R.test(x)) { const li = el('li', null, ok ? 'ok' : ''); li.append(el('b', ok ? '✓' : '·'), el('span', label), el('b', val)); li.firstChild.setAttribute('aria-label', ok ? 'Passed' : 'Not yet'); u.append(li); } return a; }));
   }
@@ -475,7 +484,7 @@ $('chart').addEventListener('pointermove', e => { hover = Math.max(0, e.clientX 
 $('chart').addEventListener('pointerleave', () => { hover = null; if (cur) draw(cur); });
 
 // ---------- Track record ----------
-const KEY = () => `rec1:${cfg.coin}:${cfg.win}`;
+const KEY = () => `rec2:${cfg.coin}:${cfg.win}`;
 let busy = 0;
 async function record() { // works out every finished market in the period that isn't saved yet
   if (!SHOW_RECORD || !COINS[cfg.coin].calls) { gen++; return; }
@@ -491,7 +500,7 @@ async function record() { // works out every finished market in the period that 
       try {
         const rows = await history(coin, win, s, s + win); let n = 0; for (let i = 0; i < win / 60 - 1; i++) if (rows[i]) n++; if (n < (win / 60 - 1) * .7) throw 0;
         const maybe = rows.some(r => r && Math.max(mid(r, 1), mid(r, -1)) >= .645); let k = null;
-        if (maybe) { await fill(coin, s - 620, s + win); const P = reader(coin); if (!P(s) || !P(s + win - 60)) throw 0; k = judge(P, s, win, rows, win - 1); }
+        if (maybe) { await fill(coin, s - 620, s + win); const P = reader(coin); if (!P(s) || !P(s + win - 60)) throw 0; const o = {}; if (coin === 'btc' && win === 300 && Math.max(mid(rows[2], 1), mid(rows[2], -1)) >= .88) [o.eth, o.sol] = await Promise.all(['eth', 'sol'].map(c => history(c, win, s, s + win))); k = judge(P, s, win, rows, win - 1, o); }
         rec[s] = [res[s].up, k && [k.rule, k.d, k.q, k.cost]];
       } catch { bad++; } done++; if (done % 6 === 0) { note(); if (live()) show(rec, true); }
     });
@@ -529,7 +538,7 @@ $('more').addEventListener('click', () => { all = !all; show(load(KEY(), {})); }
 
 const every = (ms, f) => { const go = async () => { try { await f(); } catch {} setTimeout(go, ms); }; go(); };
 const sync = async () => { const a = Date.now(), d = await get(BN + '/time'), b = Date.now(); skew = d.serverTime - (a + b) / 2; };
-(async () => { ui(); try { await sync(); } catch {} paint(); every(1000, liveSecs); every(3000, livePrices); every(1000, livePoly); every(1000, stream); every(3000, liveBars); every(5000, livePast); every(6000, liveLine); if (cfg.trade && self === top) connect(); every(700, async () => { if (T && !document.hidden) { await sync2(); ticket(); } }); every(600000, sync); setInterval(paint, 500); record(); })();
+(async () => { ui(); try { await sync(); } catch {} paint(); every(1000, liveSecs); every(3000, livePrices); every(2000, liveOthers); every(1000, livePoly); every(1000, stream); every(3000, liveBars); every(5000, livePast); every(6000, liveLine); if (cfg.trade && self === top) connect(); every(700, async () => { if (T && !document.hidden) { await sync2(); ticket(); } }); every(600000, sync); setInterval(paint, 500); record(); })();
 }
 </script>
 </body>
