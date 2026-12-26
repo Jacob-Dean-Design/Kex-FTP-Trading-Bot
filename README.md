@@ -14,6 +14,8 @@ GitHub Pages publishes it from the `main` branch, `/ (root)` folder. To turn tha
 
 All public, with no key: Polymarket US (blue line, target, costs, results), Coinbase (candles and live trades) and Binance (the one second prices the call rules use).
 
+The chat is the public comments on Polymarket's international site for the same markets, asked for every 30 seconds. It is shown as plain text. Adverts, web addresses and messages reported on Polymarket are left out (`advert` in `index.html`).
+
 ## One-click trading
 
 `trader/` is KEX-FTP Trader, a small app for your own computer (`kex-ftp-trader.zip` is the download). The site sends a click to it at `127.0.0.1:8770`, and it places the order with your Polymarket US key. Never put a key in this repository: it is public.

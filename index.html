@@ -85,21 +85,26 @@ summary::-webkit-details-marker{display:none}summary::after{content:"+";font-siz
 .rules ul{list-style:none;margin:8px 0 0;padding:0}.rules li{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:4px;padding:9px 0;border-top:1px solid var(--rule);color:var(--mute)}.rules li.ok{color:var(--ink)}.rules li b{font-weight:600}
 .cols{font-size:15px}
 footer{color:var(--mute);font-size:14px;padding:6px 4px;max-width:78ch}
+#chat{display:flex;flex-direction:column;gap:6px}#chat a{color:var(--mute);font-size:14px;text-underline-offset:3px}#chatwhat{font-size:14px}
+#chatlist{list-style:none;margin:6px 0 0;padding:0;overflow:auto;max-height:380px;overscroll-behavior:contain;scrollbar-width:thin}#chatlist:focus-visible{outline-offset:-2px}
+#chatlist li{padding:10px 8px 10px 0;border-top:1px solid var(--rule);overflow-wrap:anywhere}#chatlist div{display:flex;gap:8px;align-items:baseline;font-size:14px;white-space:nowrap}#chatlist b,#chatlist span{overflow:hidden;text-overflow:ellipsis}#chatlist b{font-weight:600;flex:0 1 auto}#chatlist span{flex:0 1 auto}#chatlist time{margin-inline-start:auto;flex:none}#chatlist p{margin:2px 0 0;font-size:15px;line-height:1.4;white-space:pre-line}
 @media(max-width:640px){header h1{order:-2;flex-basis:calc(100% - 60px)}header #snd{order:-1}td{font-size:15px}.card,details{border-radius:18px}}
 @media(max-width:359px){.seg button{padding:0 10px}.tf button{min-width:0;padding:0 9px}.body{font-size:15px}}
 @media(min-width:1000px){.page{grid-template-columns:minmax(0,1fr) clamp(370px,31vw,540px);grid-template-rows:auto auto 1fr}.page>*{grid-column:1/-1}
 #call{grid-column:2;grid-row:2}#trade{grid-column:2;grid-row:3}
 #view{grid-column:1;grid-row:2/span 2;align-self:stretch;min-height:max(540px,calc(100dvh - 100px));display:flex;flex-direction:column}#chart{flex:1 1 0;height:auto;min-height:0}}
+@media(min-width:1000px) and (max-width:1499px){.page.off{grid-template-rows:auto auto auto 1fr}.page.off #view{grid-row:2/span 3}.page.off #chat{grid-column:2;grid-row:4;align-self:stretch;contain:size;min-height:270px}.page.off #chatlist{max-height:none;flex:1 1 0;min-height:0}}
+@media(min-width:1500px){.page{grid-template-columns:minmax(0,1fr) clamp(370px,25vw,480px) clamp(270px,19vw,360px)}.page #chat{grid-column:3;grid-row:2/span 2;align-self:stretch;contain:size}#chatlist{max-height:none;flex:1 1 0;min-height:0}}
 @media(min-width:1700px){body{font-size:17px}.mute,.key,#state{font-size:15px}}
 .embed{color-scheme:dark;--bg:#14181d;--card:#1c2229;--ink:#eef1f4;--mute:#97a3b0;--rule:#313a45;overflow:hidden}
-.embed header,.embed #trade,.embed .record,.embed details,.embed footer{display:none!important}.embed .page{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:none;padding:0;gap:14px}
+.embed header,.embed #trade,.embed #chat,.embed .record,.embed details,.embed footer{display:none!important}.embed .page{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:none;padding:0;gap:14px}
 .embed .card{border-radius:12px;padding:16px;border:1px solid var(--rule)}.embed #call,.embed #view{grid-column:1;grid-row:auto}.embed #view{display:block;min-height:0}.embed #chart{height:clamp(270px,44vw,440px)}
 .embed #say,.embed #left{font-size:clamp(26px,7cqi,38px)}.embed #call{padding-block:12px}.embed #prog{margin-top:8px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
-<main class="page">
+<main class="page off">
 <header>
   <h1>KEX-FTP signals</h1>
   <div class="seg" id="coins" hidden role="group" aria-label="Coin"><button data-c="btc">BTC</button><button data-c="eth">ETH</button><button data-c="sol">SOL</button></div>
@@ -151,6 +156,12 @@ footer{color:var(--mute);font-size:14px;padding:6px 4px;max-width:78ch}
     <li>It starts with practice money. For real money, press <b>Practice</b> at the top of the KEX-FTP Trader page. It goes back to practice each time you close it.</li></ol>
     <button class="solid" id="tcon">Connect</button></div>
   <div id="pos" hidden></div>
+</section>
+
+<section class="card" id="chat" aria-label="Polymarket chat">
+  <div class="head"><h2>Polymarket chat</h2><a id="chatgo" target="_blank" rel="noopener noreferrer">Reply on Polymarket</a></div>
+  <p class="mute" id="chatwhat"></p>
+  <ol id="chatlist" tabindex="0" aria-label="Messages, newest first"><li class="mute">Loading messages</li></ol>
 </section>
 
 <section class="card record" hidden>
@@ -490,6 +501,7 @@ function goals() {
 const held = d => here() ? T.held.find(h => h.slug === T.market.slug && h.side === d) : null;
 const exit = h => h && h.bid != null && order('/api/sell', { slug: h.slug, side: h.side, seen: h.bid, share: 1 }); // KEX-FTP Trader takes a resting take profit off first
 function ticket() {
+  document.querySelector('main').classList.toggle('off', !T);
   if (T && sumMode !== T.mode) { sumMode = T.mode; $('amt').value = cfg.amt?.[sumMode] || ''; }
   const on = !!T, ok = here(), k = cur && cur.call, amt = total();
   $('tctl').hidden = $('tprow').hidden = !on; $('tlink').hidden = on; $('tlink').textContent = setup ? 'Close' : 'Set up trading'; $('setup').hidden = on || !setup;
@@ -633,13 +645,33 @@ function show(rec, part, bad) {
   $('more').hidden = L.length <= 5; $('more').textContent = all ? 'Show fewer' : `Show all ${L.length} calls`;
 }
 
+// ---------- Polymarket's public chat for the market on show ----------
+// Written by Polymarket's users. It goes on the page as plain text only: no links, no pictures. Adverts in disguised letters or with web addresses, and messages reported there, are left out.
+const CHAT = { btc300: 10684, btc900: 10192, eth300: 10683, eth900: 10191, sol300: 10686, sol900: 10423 }; let talk = { of: '', L: [] }, talkKey = '';
+const ago = s => s < 60 ? 'now' : s < 3600 ? Math.floor(s / 60) + 'm' : s < 86400 ? Math.floor(s / 3600) + 'h' : Math.floor(s / 86400) + 'd';
+const advert = t => /[\u034f\u200b\u200e\u200f\u2060-\u206f]|[\u{1d400}-\u{1d7ff}]/u.test(t) || /https?:|www\.|t\.me|discord|\b[\w-]+\.(com|io|xyz|app|net|org|me|gg|ai|bot|pro|trade|fun|co)\b/i.test(t);
+async function liveChat() {
+  if (EMBED || document.hidden) return; const of = cfg.coin + cfg.win, id = CHAT[of]; if (!id) return;
+  try {
+    const d = await get(`https://gamma-api.polymarket.com/comments?limit=60&offset=0&parent_entity_type=Series&parent_entity_id=${id}&order=createdAt&ascending=false`); if (of !== cfg.coin + cfg.win) return;
+    const name = c => { const p = c.profile || {}; return String((p.displayUsernamePublic && p.name && !/^0x[0-9a-f]{20}/i.test(p.name) ? p.name : p.pseudonym) || 'Someone').slice(0, 40); }, by = Object.fromEntries(d.map(c => [c.id, name(c)]));
+    talk = { of, L: d.map(c => ({ id: c.id, t: Date.parse(c.createdAt) / 1000, n: name(c), to: c.parentCommentID ? by[c.parentCommentID] || '' : '', b: String(c.body || '').trim().slice(0, 500) })).filter((c, i) => c.b && c.t && !(d[i].reportCount > 0) && !advert(c.b) && !advert(c.n)).sort((a, b) => b.t - a.t) };
+  } catch { if (talk.of !== of) talk = { of, L: [], bad: true }; } showChat();
+}
+function showChat() {
+  const of = cfg.coin + cfg.win; $('chat').hidden = !CHAT[of]; $('chatwhat').textContent = `${COINS[cfg.coin].name} ${cfg.win / 60} minute markets`; if (cur) $('chatgo').href = `https://polymarket.com/event/${cfg.coin}-updown-${cfg.win / 60}m-${cur.start}`;
+  const here = talk.of === of, L = here ? talk.L : [], key = of + here + !!talk.bad + L.map(c => c.id + ago(now() - c.t)).join(); if (key === talkKey) return; talkKey = key;
+  $('chatlist').replaceChildren(...L.map(c => { const li = el('li'), top = el('div'), t = el('time', ago(now() - c.t), 'mute'); t.dateTime = new Date(c.t * 1000).toISOString(); t.title = new Date(c.t * 1000).toLocaleString(); top.append(el('b', c.n)); if (c.to) top.append(el('span', 'to ' + c.to, 'mute')); top.append(t); li.append(top, el('p', c.b)); return li; }));
+  if (!L.length) $('chatlist').append(el('li', !here ? 'Loading messages' : talk.bad ? 'Can’t reach Polymarket’s chat. Trying again.' : 'No messages yet.', 'mute'));
+}
+
 // ---------- Controls ----------
 function ui() {
   $('coins').hidden = SHOW_COINS.length < 2; for (const b of $('coins').children) b.hidden = !SHOW_COINS.includes(b.dataset.c); for (const e of document.querySelectorAll('.othercoins')) e.hidden = SHOW_COINS.length < 2;
   for (const b of $('coins').children) b.setAttribute('aria-pressed', b.dataset.c === cfg.coin); for (const b of $('wins').children) b.setAttribute('aria-pressed', +b.dataset.w === cfg.win);
   $('snd').setAttribute('aria-pressed', cfg.sound); for (const e of document.querySelectorAll('.callonly')) e.hidden = !COINS[cfg.coin].calls; for (const e of document.querySelectorAll('.record')) e.hidden = !SHOW_RECORD || !COINS[cfg.coin].calls; $('hrs').value = cfg.hrs; $('fee').value = cfg.fee; $('ck').textContent = `Coinbase ${cfg.coin.toUpperCase()}/USD, ${TF[cfg.tf][0]}`; $('pk').textContent = cfg.tf === 60 ? 'Polymarket price, a 60 second average' : 'Polymarket price'; for (const b of $('tfs').children) b.setAttribute('aria-pressed', +b.dataset.t === cfg.tf); save('cfg', cfg);
 }
-const pick = () => { all = false; ui(); paint(); record(); if (T) { tell(''); usemarket(); } };
+const pick = () => { all = false; ui(); paint(); record(); showChat(); liveChat(); if (T) { tell(''); usemarket(); } };
 $('coins').addEventListener('click', e => { const c = e.target.dataset.c; if (c && c !== cfg.coin) { cfg.coin = c; pick(); } });
 $('wins').addEventListener('click', e => { const w = +e.target.dataset.w; if (w && w !== cfg.win) { cfg.win = w; pick(); } });
 $('tfs').addEventListener('click', e => { const t = +e.target.dataset.t; if (t && t !== cfg.tf) { cfg.tf = t; ui(); $('zr').hidden = !zooms[t]; paint(); liveBars(); livePast(); liveDeep(); } });
@@ -651,7 +683,7 @@ $('more').addEventListener('click', () => { all = !all; show(load(KEY(), {})); }
 
 const every = (ms, f) => { const go = async () => { try { await f(); } catch {} setTimeout(go, ms); }; go(); };
 const sync = async () => { const a = Date.now(), d = await get(BN + '/time'), b = Date.now(); skew = d.serverTime - (a + b) / 2; };
-(async () => { ui(); try { await sync(); } catch {} paint(); every(1000, liveSecs); every(1000, livePrices); every(2000, liveOthers); every(600, livePoly); every(1000, stream); every(3000, liveBars); every(5000, livePast); every(3000, liveDeep); every(6000, liveLine); if (cfg.trade && self === top) connect(); every(700, async () => { if (!T) return; follow(); if (!document.hidden && Date.now() - heardAt > 1700) { await sync2(); ticket(); } }); every(600000, sync); setInterval(paint, 500); record(); })();
+(async () => { ui(); try { await sync(); } catch {} paint(); every(1000, liveSecs); every(1000, livePrices); every(2000, liveOthers); every(600, livePoly); every(1000, stream); every(3000, liveBars); every(5000, livePast); every(3000, liveDeep); every(6000, liveLine); if (cfg.trade && self === top) connect(); every(700, async () => { if (!T) return; follow(); if (!document.hidden && Date.now() - heardAt > 1700) { await sync2(); ticket(); } }); every(600000, sync); every(30000, liveChat); every(5000, showChat); document.addEventListener('visibilitychange', () => { if (!document.hidden) liveChat(); }); setInterval(paint, 500); record(); })();
 }
 </script>
 </body>
