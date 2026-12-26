@@ -113,7 +113,7 @@ group("mins",[[5,"5 min"],[15,"15 min"]],()=>S&&S.minutes,m=>pick(S.asset,m));
 group("kind",[["market","Market"],["limit","Limit"]],()=>kind,k=>{kind=k;$("kind").sync();draw()});
 group("tabs",[["held","Positions"],["orders","Open orders"],["history","History"]],()=>tab,t=>{tab=t;rowsKey="";$("tabs").sync();lists()});
 // ---- the website's own chart and calls. It runs sealed off: it can't reach this page, your account or your key.
-const SITE_CHART="https://jacob-dean-design.github.io/Kex-FTP-Trading-Bot/#embed",frame=$("frame"),framed=()=>of=="COIN"&&!!S&&["BTC","ETH","SOL"].includes(S.asset);
+const SITE_CHART=`https://jacob-dean-design.github.io/Kex-FTP-Trading-Bot/?${Date.now()}#embed`,frame=$("frame"),framed=()=>of=="COIN"&&!!S&&["BTC","ETH","SOL"].includes(S.asset);
 let frameUp=false,called="";const tellFrame=()=>{if(frameUp&&framed())frame.contentWindow.postMessage({coin:S.asset.toLowerCase(),win:S.minutes*60,marks:S.marks},"*")};
 addEventListener("message",e=>{if(e.source!=frame.contentWindow||!e.data)return;const{kexftp:k,value:v}=e.data;
  if(k=="ready"){frameUp=true;tellFrame()}if(k=="height"&&v>0)frame.style.height=Math.max(300,Math.min(1600,Math.ceil(v)))+"px";if(k=="marks"&&S){try{post("/api/marks",JSON.parse(v)).catch(()=>{})}catch{}}if(k=="call"){called=String(v).slice(0,60);draw()}});
