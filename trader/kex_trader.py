@@ -335,6 +335,21 @@ class Public:
         return {"bids": [(bid, 100000)] if bid > 0 else [], "offers": [(ask, 100000)] if ask < 100 else [],
                 "time": now, "open": now < end}
 
+    def finished(self, asset, minutes, starts):
+        """Which side won each of these markets, all in one request: {start: "UP" or "DOWN"}. Undecided ones are left out."""
+        a = asset.lower()
+        names = {"cpc%s-%s-updown-%dm-%s" % ("" if a == "btc" else a, a, minutes, datetime.fromtimestamp(
+            t, timezone.utc).strftime("%Y-%m-%d-%H%Mz")): t for t in starts}
+        out = {}
+        for m in self.get(GATEWAY + "/v1/markets", slug=list(names), limit=len(names)).get("markets") or []:
+            try:
+                up, down = (float(x) for x in json.loads(m["outcomePrices"]))
+            except (KeyError, TypeError, ValueError):
+                continue
+            if m.get("closed") and m.get("slug") in names and {up, down} == {0.0, 1.0}:
+                out[names[m["slug"]]] = "UP" if up else "DOWN"
+        return out
+
     def result(self, slug):
         """100 if Up won, 0 if Down won, None if not known yet."""
         import httpx
@@ -831,6 +846,7 @@ class Trader:
         self.told_at = self.moved_at = 0.0   # clock times of its last message, and of the last about an order or position
         self.looked_at = 0.0             # clock time the real account was last asked for
         self.kept = None                 # practice account as last saved
+        self.won = {}                    # (asset, minutes, start) -> the side that won
         self.finished = deque(maxlen=500)    # orders we canceled and know the outcome of
         self.changed = threading.Condition()
         self.book_no = self.state_no = 0 # counted up on every change, so pages can be told at once
@@ -857,7 +873,8 @@ class Trader:
                 except (Refused, KeyError) as e:
                     self.acct_error = "Your saved key didn't connect. %s" % e
             for job, wait in ((self.watch_market, 0.5), (self.watch_books, 0.5), (self.watch_coin, 1),
-                              (self.watch_account, 0.15), (self.watch_results, 5), (self.watch_link, 2)):
+                              (self.watch_account, 0.15), (self.watch_results, 5), (self.watch_link, 2),
+                              (self.watch_finished, 2)):
                 threading.Thread(target=self.forever, args=(job, wait), daemon=True).start()
 
     @staticmethod
@@ -1058,6 +1075,28 @@ class Trader:
                     self.unsure = False
             return a
 
+    def last_starts(self):
+        """The last 8 finished markets of the kind on show, newest first."""
+        span = self.minutes * 60
+        now = int(self.public.now() // span * span)
+        return [now - span * i for i in range(1, 9)]
+
+    def watch_finished(self):
+        """Did the last markets finish Up or Down? One request covers all of them, and only while one is missing."""
+        kind, starts = (self.asset, self.minutes), self.last_starts()
+        missing = [t for t in starts if (*kind, t) not in self.won]
+        if not missing:
+            return
+        since = self.public.now() - missing[0] - kind[1] * 60          # since the newest missing one ended
+        pause = 5 if since < 90 else 30
+        if since < 3 or time.monotonic() - self.asked.get(kind, -99) < pause or self.busy.locked() or not self.pace.quiet():
+            return
+        self.asked[kind] = time.monotonic()
+        self.won.update({(*kind, t): side for t, side in self.public.finished(*kind, starts).items()})
+        for k in list(self.won)[:-400]:
+            del self.won[k]
+        self.touch()
+
     def watch_results(self):
         """Practice trades that ran to the end are paid by Polymarket's published result."""
         for slug, h in list(self.practice.held.items()):
@@ -1232,10 +1271,31 @@ class Trader:
 
     def note(self, mode, what, slug=None, side=None, size=None, price=None, gain=None):
         self.log[mode].append({"t": time.time(), "what": what, "slug": slug, "side": side,
-                               "size": size, "price": price, "gain": gain})
+                               "size": size, "price": price, "gain": gain, "spot": self.spot_of(slug)})
         del self.log[mode][:-500]
         self.touch()
         write_json(DATA / ("history-%s.json" % mode), self.log[mode])
+
+    def spot_of(self, slug):
+        """The coin's price right now, or None if we don't have a fresh one."""
+        f = re.search(r"([a-z]+)-updown-", slug or "")
+        coin = self.coin.get(f[1].upper()) if f else None
+        return coin[-1][1] if coin and self.public.now() - coin[-1][0] < 15 else None
+
+    def buys_of(self, mode, slug, side):
+        """The buys that made the position held now, from your history."""
+        left, out = 0, []
+        for x in self.log[mode]:
+            if x["slug"] != slug or x["side"] != side or not x["size"]:
+                continue
+            if x["what"] == "Buy":
+                left += x["size"]
+                out.append({"t": x["t"], "price": x["price"], "spot": x.get("spot")})
+            else:
+                left -= x["size"]
+                if left <= 0:
+                    left, out = 0, []
+        return out[-20:]
 
     # ---- clicks
 
@@ -1387,16 +1447,18 @@ class Trader:
             raise Refused("That position is already closed.")
         return slug, h
 
-    def freed(self, slug, side, mode=None):
+    def freed(self, slug, side, mode=None, price=None):
         """Cancel resting sells so the contracts are free, and return how many can be sold.
+        With a price, only the sells resting at that price are canceled, and the others keep their contracts.
         The account is read again while the cancel is on its way, so the two don't add up."""
         mode = mode or self.mode
         a, broker, done, sold = self.current(mode, True), self.real if mode == "real" else self.practice, set(), 0
-        h = a["held"].get(slug)
+        h, loose = a["held"].get(slug), 0
         size = h["size"] if h and h["side"] == side else 0
         for _ in range(3):
-            resting = [o for o in a["orders"] if o["slug"] == slug and o["side"] == side
-                       and o["action"] == "SELL" and o["id"] not in done]
+            sells = [o for o in a["orders"] if o["slug"] == slug and o["side"] == side
+                     and o["action"] == "SELL" and o["id"] not in done]
+            resting = [o for o in sells if price is None or abs(o["price"] - price) < 0.01]
             if not resting:
                 break
             with ThreadPoolExecutor(1) as side_job:
@@ -1407,6 +1469,7 @@ class Trader:
                     self.finished.append(o["id"])
                     done.add(o["id"])
                     sold += max(0, got["filled"] - o["filled"])
+                    loose += o["size"] - got["filled"]
                     for t in [t for t in self.tracks[mode] if t["id"] == o["id"]]:
                         self.follow(mode, t, got)
                 a = read.result()                   # may show another resting sell: go around again
@@ -1415,6 +1478,10 @@ class Trader:
         else:
             raise Refused("Your sell orders keep changing. Try again in a moment.")
         size = min(size, h["size"] - sold) if h else 0
+        if price is not None:
+            if not done:
+                raise Refused("That take profit just changed, so nothing was moved.")
+            size = min(loose, size - sum(o["size"] - o["filled"] for o in sells))
         if size <= 0:
             raise Refused("Your take profit already sold it.")
         return size
@@ -1468,9 +1535,37 @@ class Trader:
         t = self.track(self.mode, o, None)
         t["is_tp"] = True
         self.follow(self.mode, t, o)
-        self.refresh(cash=False)
+        try:
+            self.refresh(cash=False)
+        except Refused:
+            pass                                        # the order is in, so this must not look like a failure
+
+    def move_tp(self, d):
+        """A take profit dragged to a new price on the chart. Only the orders at the old price move."""
+        slug, h = self.holding(d)
+        side, old, new = h["side"], float(d["from"]), int(d["price"])
+        if not 1 <= new <= 99:
+            raise Refused("Set a price from 1 to 99 cents.")
+        _, bids = view(self.usable(slug), side)
+        if bids and bids[0][0] >= new:                  # it would sell at once, which a drag shouldn't do by accident
+            raise Refused("%s is already at %d¢, so your take profit stayed at %d¢. To sell now, press Sell %s." % (
+                side.title(), bids[0][0], old, side.title()))
+        size = self.freed(slug, side, price=old)
+        try:
+            self.place_tp(slug, side, new, size)
+        except Refused as e:
+            if self.unsure and self.unsure_sell:
+                raise                                   # it may be there, so never send a second one
+            try:
+                self.place_tp(slug, side, int(old), size)
+            except Refused:
+                raise Refused("%s Your take profit was taken off." % e)
+            raise Refused("%s It is back at %d¢." % (e, old))
+        return {"text": "Take profit moved to %d¢ for %s %s." % (new, amount(size), side.title())}
 
     def set_tp(self, d):
+        if d.get("from") is not None:
+            return self.move_tp(d)
         slug, h = self.holding(d)
         side, price, usd = h["side"], d.get("price"), d.get("usd")
         if usd is not None:
@@ -1720,11 +1815,16 @@ class Trader:
             gain = None if entry is None or not tps else sum(
                 (o["size"] - o["filled"]) * (o["price"] - entry) for o in tps) / 1e4 - fee * covered / h["size"]
             rows.append({"slug": slug, "side": h["side"], "size": h["size"], "entry": entry, "fee": fee, "tp_gain": gain,
+                         "tps": [{"price": p, "size": sum(o["size"] - o["filled"] for o in tps if o["price"] == p)}
+                                 for p in sorted({o["price"] for o in tps})],
+                         "buys": self.buys_of(mode, slug, h["side"]),
                          "bid": bids[0][0] if bids else None, "end": end,
                          "tp": sorted({o["price"] for o in tps}),
                          "tp_size": covered})
         out["held"] = sorted(rows, key=lambda r: r["end"])
         out["orders"] = a["orders"]
+        kind = (self.asset, self.minutes)
+        out["finished"] = [{"start": t, "won": self.won.get((*kind, t))} for t in self.last_starts()]
         return out
 
     def candles(self, what, size):

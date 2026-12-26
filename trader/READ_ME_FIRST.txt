@@ -16,7 +16,15 @@ GOOD TO KNOW
 - Sell Up and Sell Down sell everything you hold on that side of the market on show, at once.
   A waiting take profit is taken off first, so nothing is sold twice.
 - The amount you type stays until you change it. Practice and real money each keep their own.
-- The chart and the calls are the KEX-FTP website's. They can't see your account or your key.
+- Your open trade shows on a small chart under the Sell buttons, and on Up odds and Down odds: your entry, the
+  price now and your take profit. Drag the green line to move the take profit. The real order changes once,
+  when you let go. Press Escape before letting go to leave it as it was.
+- The line can't be dropped at or below the price now, because that would sell at once. If Polymarket US turns
+  the new order away, the app puts the old take profit back and says so.
+- On the Bitcoin chart, "Bought Up" or "Bought Down" marks Bitcoin's price when you bought.
+- The Finished row shows whether the last markets ended Up or Down. A result takes about a minute to come in.
+- The chart and the calls are the KEX-FTP website's. The app tells that chart only when you bought, which side
+  and at what price, so it can draw the mark. It can't see the rest of your account or your key.
 - Support and Resistance above the chart draw lines and zones: click for a line, drag for a zone. The app and
   the website show the same drawings while they are connected.
 - Polymarket US allows 25 requests a second from one internet connection, and your other programs and open

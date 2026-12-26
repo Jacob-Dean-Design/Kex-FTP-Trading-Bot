@@ -374,6 +374,59 @@ def test_take_profit_filled_between_the_two_account_answers():
         ex.behind = 0; no("already closed", go, t, "/api/sell", side="UP", seen=62, share=1); assert flat()
 
 
+def test_dragging_moves_one_take_profit():
+    t = fresh(); go(t, "/api/buy", side="UP", total=20, seen=52); first = ex.net[SLUG]
+    t.settings["tp"] = 20; go(t, "/api/buy", side="UP", total=10, seen=52); second = round(ex.net[SLUG] - first, 2); f = lambda q: round(q * 100)
+    assert sorted(resting(t)) == [(62, f(first)), (72, f(second))]
+    n0 = len(ex.posts); r = go(t, "/api/tp", side="UP", price=70, **{"from": 62}); assert "moved to 70" in r["text"] and len(ex.posts) == n0 + 1      # one order, and the other stays
+    assert sorted(resting(t)) == [(70, f(first)), (72, f(second))]
+    no("stayed at 70", go, t, "/api/tp", side="UP", price=50, **{"from": 70})                                                       # the price is there already: it would sell at once
+    no("just changed", go, t, "/api/tp", side="UP", price=80, **{"from": 62}); no("from 1 to 99", go, t, "/api/tp", side="UP", price=100, **{"from": 70})
+    assert sorted(resting(t)) == [(70, f(first)), (72, f(second))] and len(ex.posts) == n0 + 1
+    ex.turn_away = ["/v1/orders"]; no("back at 70", go, t, "/api/tp", side="UP", price=80, **{"from": 70}); assert sorted(resting(t)) == [(70, f(first)), (72, f(second))]
+    ex.fault = "drop"; no("didn't confirm", go, t, "/api/tp", side="UP", price=81, **{"from": 70}); left = sum(o["qty"] - o["cum"] for o in ex.orders.values() if o["state"] == "ORDER_STATE_NEW"); assert left <= ex.net[SLUG] + 1e-6, (left, ex.net)
+    t = fresh(); go(t, "/api/buy", side="DOWN", total=20, seen=50); go(t, "/api/tp", side="DOWN", price=66, **{"from": 60}); assert ex.posts[-1]["price"]["value"] == "0.34"
+    t = fresh(real=False); go(t, "/api/buy", side="UP", total=20, seen=52); go(t, "/api/tp", side="UP", price=66, **{"from": 62}); assert [o["price"] for o in t.refresh()["orders"]] == [66] and not ex.posts
+
+
+def test_a_moved_take_profit_is_placed_once_when_the_next_check_fails():
+    t = fresh(); go(t, "/api/buy", side="UP", total=20, seen=52); real = t.refresh; n0 = len(ex.posts)
+    def bad(*a, **k):
+        if len(ex.posts) > n0: raise u.Refused("no answer")
+        return real(*a, **k)
+    t.refresh = bad; assert "moved to 70" in go(t, "/api/tp", side="UP", price=70, **{"from": 62})["text"]; t.refresh = real
+    assert len(ex.posts) == n0 + 1 and [p for p, _ in resting(t)] == [70]
+
+
+def test_take_profit_filling_while_it_is_dragged_never_oversells():
+    import threading
+    for k in range(14):
+        t = fresh(); go(t, "/api/buy", side="UP", total=20, seen=52); t.settings["tp"] = 20; go(t, "/api/buy", side="UP", total=10, seen=52); ex.delay = .01
+        w = threading.Timer(k * .005, lambda: ex.set(SLUG, [(62, [7, 900][k % 2])], [(64, 500)])); w.start()
+        try: go(t, "/api/tp", side="UP", price=66, **{"from": 62})
+        except u.Refused as e: pass
+        w.join(); ex.delay = 0; [sync(t) for _ in range(2)]; left = sum(q for _, q in resting(t)); assert 0 <= left <= round(ex.net[SLUG] * 100), (k, left, ex.net)
+        ex.set(SLUG, [(98, 900)], [(99, 900)]); assert ex.net[SLUG] >= 0, (k, ex.net)
+
+
+def test_buys_of_the_open_position():
+    t = fresh(tp=False); t.coin["BTC"].append((time.time(), 90000.5)); go(t, "/api/buy", side="UP", total=20, seen=52); b = t.state()["held"][0]["buys"]
+    assert len(b) == 1 and b[0]["price"] == 52 and b[0]["spot"] == 90000.5 and abs(b[0]["t"] - time.time()) < 2
+    go(t, "/api/sell", side="UP", seen=50, share=1); t.coin["BTC"].clear(); go(t, "/api/buy", side="UP", total=5, seen=52); b = t.state()["held"][0]["buys"]; assert len(b) == 1 and b[0]["spot"] is None      # only the position held now
+    go(t, "/api/buy", side="UP", total=5, seen=52); assert len(t.state()["held"][0]["buys"]) == 2
+
+
+def test_finished_markets():
+    t = fresh(real=False); asked = []; starts = t.last_starts(); assert len(starts) == 8 and starts[0] + 300 <= time.time() and not (starts[0] % 300)
+    def finished(asset, minutes, s): asked.append(s); return {x: "UP" for x in s[1:]} if len(asked) == 1 else {x: "DOWN" if x == s[0] else "UP" for x in s}
+    t.public = type("P", (), {"now": staticmethod(lambda: starts[0] + 300 + 20), "finished": staticmethod(finished)})(); t.pace.sent.clear()
+    t.watch_finished(); assert [x["won"] for x in t.state()["finished"]] == [None] + ["UP"] * 7
+    t.watch_finished(); assert len(asked) == 1; t.asked[("BTC", 5)] -= 9; t.watch_finished(); assert t.state()["finished"][0]["won"] == "DOWN"; t.asked[("BTC", 5)] -= 99; t.watch_finished(); assert len(asked) == 2      # all known, so it stops asking
+    row = lambda name, price, closed=True: {"slug": name, "outcomePrices": price, "closed": closed}; p = u.Public.__new__(u.Public); names = []
+    p.get = lambda url, **k: names.extend(k["slug"]) or {"markets": [row(k["slug"][0], '["0","1"]'), row(k["slug"][1], '["1","0"]'), row(k["slug"][2], '["0.4","0.6"]'), row(k["slug"][3], '["1","0"]', False), row("else", '["1","0"]'), {"slug": k["slug"][0]}]}
+    assert p.finished("BTC", 5, starts[:4]) == {starts[0]: "DOWN", starts[1]: "UP"} and names[0].startswith("cpc-btc-updown-5m-20"); names.clear(); p.finished("ETH", 15, starts[:4]); assert names[0].startswith("cpceth-eth-updown-15m-")
+
+
 def test_quiet_when_nothing_happens():
     t = fresh(); go(t, "/api/buy", side="UP", total=5, seen=52)
     for c in (40, 41, 42): go(t, "/api/buy", side="UP", total=5, kind="limit", limit=c)
