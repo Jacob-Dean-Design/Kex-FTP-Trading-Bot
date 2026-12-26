@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>KEX-FTP signals</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Live Up or Down signals for Bitcoin, Ethereum and Solana 5 and 15 minute markets, on Coinbase candles with Polymarket's own price and target.">
+<meta name="description" content="Live Up or Down signals for Bitcoin 5 and 15 minute markets, on Coinbase candles with Polymarket's own price and target.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&display=swap">
 <style>
@@ -13,7 +13,7 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Geist,Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip;-webkit-font-smoothing:antialiased}
 h1,h2,h3,p{margin:0;font-weight:600}
 p{font-weight:400}
-.page{max-width:1080px;margin:auto;padding:20px max(16px,2vw) 56px;display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.page{max-width:3600px;margin:auto;padding:clamp(12px,1.6vw,20px) clamp(10px,2vw,32px) 56px;align-items:start;display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
 header{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 h1{font-size:19px;letter-spacing:-.02em;margin-inline-end:auto}
 h2{font-size:21px;letter-spacing:-.02em}
@@ -25,39 +25,42 @@ button,input,select{font:inherit;color:inherit}
 #snd{border:0;background:var(--card);border-radius:14px;width:46px;height:46px;display:grid;place-items:center;cursor:pointer;color:var(--mute)}
 #snd[aria-pressed=true]{color:var(--ink)}#snd[aria-pressed=true] .off,#snd[aria-pressed=false] .on{display:none}
 :focus-visible{outline:3px solid var(--poly);outline-offset:2px}
-.card{background:var(--card);border-radius:22px;padding:clamp(18px,2.6vw,28px)}
+.card{background:var(--card);border-radius:22px;padding:clamp(16px,2.6vw,28px);container-type:inline-size}
 .mute{color:var(--mute);font-size:14px}
 #call{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 24px;align-items:end;transition:background .3s}
-#say{font-size:clamp(34px,6vw,60px);font-weight:600;letter-spacing:-.045em;line-height:1.05}
-#left{font-size:clamp(34px,6vw,60px);font-weight:500;letter-spacing:-.045em;line-height:1.05;text-align:right}
+#say{font-size:clamp(28px,10cqi,60px);font-weight:600;letter-spacing:-.045em;line-height:1.05}
+#left{font-size:clamp(28px,10cqi,60px);font-weight:500;letter-spacing:-.045em;line-height:1.05;text-align:right}
 #why{max-width:60ch}
 #prog{grid-column:1/-1;height:6px;border-radius:9px;overflow:hidden;margin-top:14px;background:var(--rule)}#prog i{display:block;height:100%;border-radius:9px;background:var(--ink);transition:width .5s linear}
 #call.up{background:#08745a;color:#fff}#call.down{background:#c2233c;color:#fff}
 #call.up .mute,#call.down .mute{color:#ffffffe0}#call.up #prog,#call.down #prog{background:#ffffff38}#call.up #prog i,#call.down #prog i{background:#fff}
-.top{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:end}
-.top b{display:block;font-size:clamp(22px,2.5vw,27px);font-weight:600;letter-spacing:-.03em;line-height:1.2}
-.top>div:nth-child(5){margin-inline-end:auto}
+.top{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:10px 20px}
+.line{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;margin-top:16px}
+.top b{display:block;font-size:clamp(20px,3.2cqi,28px);font-weight:600;letter-spacing:-.03em;line-height:1.2}
 .u{color:var(--upt)}.d{color:var(--downt)}
 #state{font-size:14px;color:var(--mute);display:flex;align-items:center;gap:7px}#state::before{content:"";width:8px;height:8px;border-radius:9px;background:var(--up)}
 #state.bad{color:var(--downt)}#state.bad::before{background:var(--down)}#state.wait::before{background:var(--mute)}
-#chart{display:block;width:100%;height:clamp(290px,42vw,420px);margin-top:14px;touch-action:pan-y;cursor:crosshair}
+#chart{display:block;width:100%;height:clamp(240px,min(46vw,75dvh),460px);margin-top:14px;touch-action:pan-y;cursor:crosshair}
 #chart text{fill:var(--mute);font:500 13px Geist,Inter,system-ui,sans-serif}
-.tf{width:max-content;max-width:100%;background:var(--bg);margin-top:16px;padding:3px;border-radius:12px}.tf button{min-height:36px;min-width:48px;padding:0 12px;font-size:14px;border-radius:9px}
+.tf{background:var(--bg);padding:3px;border-radius:12px}.tf button{min-height:36px;min-width:46px;padding:0 10px;font-size:14px;border-radius:9px}
 .key{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:10px;font-size:14px;color:var(--mute)}
 .key span{display:flex;align-items:center;gap:7px}.key svg{flex:none}
 .quiet,.solid{border:0;background:var(--bg);border-radius:12px;min-height:44px;padding:0 16px;font-weight:500;cursor:pointer}.solid{background:var(--ink);color:var(--card)}
 .acct{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline}.acct b{font-weight:600;font-size:19px;letter-spacing:-.02em}.acct.real b::before{content:"";display:inline-block;width:9px;height:9px;border-radius:9px;background:var(--down);margin-right:8px;vertical-align:2px}
-.buys{display:grid;grid-template-columns:1fr 1fr .8fr;gap:12px;margin-top:18px}
-.buy,.fairbox{border:0;border-radius:16px;padding:14px 18px;text-align:left;display:flex;flex-direction:column;background:var(--bg);min-height:112px}
-.buy b,.fairbox b{font-size:clamp(28px,4.2vw,40px);font-weight:600;letter-spacing:-.035em;line-height:1.15}.buy span{font-weight:500}.buy small{font-size:14px;min-height:21px}
+.buys{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:18px}
+.buy,.fairbox{border:0;border-radius:16px;padding:14px clamp(12px,3.5cqi,18px);text-align:left;display:flex;background:var(--bg)}.buy{flex-direction:column;min-height:112px}.fairbox{grid-column:1/-1;justify-content:space-between;align-items:center}
+.buy b,.fairbox b{font-size:clamp(26px,8cqi,40px);font-weight:600;letter-spacing:-.035em;line-height:1.15}.fairbox b{font-size:24px}.buy span{font-weight:500}.buy small{font-size:14px;min-height:21px}
+@container(min-width:620px){.buys{grid-template-columns:1fr 1fr .8fr}.fairbox{grid-column:auto;flex-direction:column;align-items:flex-start;justify-content:flex-start}.fairbox b{font-size:40px}}
 .buy:disabled{color:var(--ink)}.buy:disabled small{color:var(--mute)}
 .buy.go{cursor:pointer;color:#fff}.buy.go.bu{background:#08745a}.buy.go.bd{background:#c2233c}.buy.go:hover{filter:brightness(1.1)}.buy.go:active{transform:scale(.985)}.buy.go:disabled{opacity:.45;color:#fff;cursor:default}.buy.go:disabled small{color:#fff}
 .chips{display:flex;gap:6px}.chips button{border:0;background:var(--bg);border-radius:12px;min-height:44px;padding:0 14px;font-weight:500;cursor:pointer}
-#amt{width:70px}
-.tp{display:flex;align-items:center;gap:10px;margin-top:14px;color:var(--mute)}.tp label{display:flex;align-items:center;gap:7px;min-height:44px}.tp input[type=checkbox]{width:20px;height:20px;accent-color:var(--ink)}.tp input[type=number]{width:58px;border:0;border-radius:10px;background:var(--bg);color:var(--ink);min-height:40px;padding:0 8px;font-size:16px}
+#amt{width:70px}@container(max-width:480px){.chips button{padding:0 9px}#amt{width:42px}.ctl{gap:6px}.ctl label,.ctl #aclr{padding:0 10px}}
+.tp{display:flex;flex-wrap:wrap;align-items:center;gap:2px 26px;margin-top:14px;color:var(--mute)}.tp>span{display:flex;align-items:center;gap:10px}.tp label{display:flex;align-items:center;gap:7px;min-height:44px}.tp input[type=checkbox]{width:20px;height:20px;accent-color:var(--ink)}.tp input[type=number],.ex input{width:58px;border:0;border-radius:10px;background:var(--bg);color:var(--ink);min-height:44px;padding:0 8px;font-size:16px}
 #tmsg:not(:empty){margin-top:12px}#tmsg.good{color:var(--upt)}#tmsg.err{color:var(--downt)}
 #setup ol{margin:14px 0;padding-left:22px;max-width:70ch}#setup li{padding:3px 0}#setup a{color:var(--poly);font-weight:500}#setup b{font-weight:600}
-#pos button{border:0;background:var(--bg);border-radius:10px;min-height:44px;padding:0 16px;font-weight:500;cursor:pointer}#pos td{vertical-align:middle}
+#pos button{border:0;background:var(--bg);border-radius:10px;min-height:44px;padding:0 14px;font-weight:500;cursor:pointer}#pos button:disabled{opacity:.5;cursor:default}#pos button.do{background:var(--ink);color:var(--card)}
+.pos{border-top:1px solid var(--rule);margin-top:16px;padding-top:14px;display:grid;gap:10px}.row{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center}.row>b{font-weight:600}.row>button{margin-inline-start:auto}
+.exits{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:8px 24px}.ex{display:flex;flex-wrap:wrap;align-items:center;gap:8px;color:var(--mute)}.ex label{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:1 0 auto;white-space:nowrap}.ex span{display:flex;align-items:center;gap:4px}.ex input{flex:none}.ex button{margin-inline-start:auto}#pos .ex button{padding:0 12px}
 [hidden]{display:none!important}
 .head{display:flex;flex-wrap:wrap;gap:14px 24px;justify-content:space-between;align-items:center}
 .ctl{display:flex;flex-wrap:wrap;gap:8px}
@@ -80,7 +83,12 @@ summary::-webkit-details-marker{display:none}summary::after{content:"+";font-siz
 .rules ul{list-style:none;margin:8px 0 0;padding:0}.rules li{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:4px;padding:9px 0;border-top:1px solid var(--rule);color:var(--mute)}.rules li.ok{color:var(--ink)}.rules li b{font-weight:600}
 .cols{font-size:15px}
 footer{color:var(--mute);font-size:14px;padding:6px 4px;max-width:78ch}
-@media(max-width:640px){.top{display:grid;grid-template-columns:1fr 1fr}.top #state{grid-column:1/-1}.buys{grid-template-columns:1fr 1fr;gap:10px}.fairbox{grid-column:1/-1;min-height:0;flex-direction:row;justify-content:space-between;align-items:center}.fairbox b{font-size:24px}.buy{padding:14px}.rules,.cols{grid-template-columns:minmax(0,1fr)}header h1{flex-basis:calc(100% - 60px)}header #snd{order:-1}header h1{order:-2}.seg button{padding:0 13px}#call{grid-template-columns:minmax(0,1fr)}#left{text-align:left;grid-row:1}.top{gap:8px 20px}#state{flex-basis:100%}td{font-size:15px}}
+@media(max-width:640px){header h1{order:-2;flex-basis:calc(100% - 60px)}header #snd{order:-1}td{font-size:15px}.card,details{border-radius:18px}}
+@media(max-width:359px){.seg button{padding:0 10px}.tf button{min-width:0;padding:0 9px}.body{font-size:15px}}
+@media(min-width:1000px){.page{grid-template-columns:minmax(0,1fr) clamp(370px,31vw,540px);grid-template-rows:auto auto 1fr}.page>*{grid-column:1/-1}
+#call{grid-column:2;grid-row:2}#trade{grid-column:2;grid-row:3}
+#view{grid-column:1;grid-row:2/span 2;align-self:stretch;min-height:max(500px,calc(100dvh - 100px));display:flex;flex-direction:column}#chart{flex:1 1 0;height:auto;min-height:0}}
+@media(min-width:1700px){body{font-size:17px}.mute,.key,#state{font-size:15px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -88,7 +96,7 @@ footer{color:var(--mute);font-size:14px;padding:6px 4px;max-width:78ch}
 <main class="page">
 <header>
   <h1>KEX-FTP signals</h1>
-  <div class="seg" id="coins" role="group" aria-label="Coin"><button data-c="btc">BTC</button><button data-c="eth">ETH</button><button data-c="sol">SOL</button></div>
+  <div class="seg" id="coins" hidden role="group" aria-label="Coin"><button data-c="btc">BTC</button><button data-c="eth">ETH</button><button data-c="sol">SOL</button></div>
   <div class="seg" id="wins" role="group" aria-label="Market length"><button data-w="300">5 min</button><button data-w="900">15 min</button></div>
   <button id="snd" aria-pressed="false" aria-label="Sound when a call is made"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="off" d="M16 9.8l4.4 4.4M20.4 9.8L16 14.2"/></svg></button>
 </header>
@@ -100,16 +108,15 @@ footer{color:var(--mute);font-size:14px;padding:6px 4px;max-width:78ch}
   <div id="prog"><i style="width:0"></i></div>
 </section>
 
-<section class="card" aria-label="Chart">
+<section class="card" id="view" aria-label="Chart">
   <div class="top">
     <div><span class="mute">Polymarket price</span><b id="now">–</b></div>
     <div><span class="mute">Coinbase price</span><b id="cbp">–</b></div>
     <div><span class="mute">Target</span><b id="line">–</b></div>
     <div><span class="mute" id="leadl">Difference</span><b id="lead">–</b></div>
     <div><span class="mute" id="gapl">Coinbase gap</span><b id="gap">–</b></div>
-    <span id="state" class="wait">Connecting</span>
   </div>
-  <div class="seg tf" id="tfs" role="group" aria-label="Candle size"><button data-t="60">1m</button><button data-t="300">5m</button><button data-t="900">15m</button><button data-t="3600">1h</button><button data-t="86400">1d</button></div>
+  <div class="line"><div class="seg tf" id="tfs" role="group" aria-label="Candle size"><button data-t="60">1m</button><button data-t="300">5m</button><button data-t="900">15m</button><button data-t="3600">1h</button><button data-t="86400">1d</button></div><span id="state" class="wait">Connecting</span></div>
   <p class="mute" id="gapt" style="margin-top:10px">Comparing Coinbase with Polymarket</p>
   <svg id="chart" role="img" aria-label="Coinbase candles with Polymarket's price and the target"></svg>
   <div class="key">
@@ -122,13 +129,13 @@ footer{color:var(--mute);font-size:14px;padding:6px 4px;max-width:78ch}
 <section class="card" id="trade" aria-label="Trade">
   <div class="head"><div class="acct"><b id="tmode">Market prices</b><span class="mute" id="tcash"></span></div>
     <div class="ctl" id="tctl" hidden><span id="chips" class="chips"></span><label for="amt">$<input id="amt" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Dollars to spend"></label><button class="quiet" id="aclr">Clear</button></div>
-    <button class="quiet" id="tlink">Set up one-click trading</button></div>
+    <button class="quiet" id="tlink">Set up trading</button></div>
   <div class="buys">
     <button class="buy bu" id="bUP" disabled><span id="bUPt">Up</span><b id="au">–</b><small id="bUPp"></small></button>
     <button class="buy bd" id="bDOWN" disabled><span id="bDOWNt">Down</span><b id="ad">–</b><small id="bDOWNp"></small></button>
     <div class="fairbox"><span class="mute">Our chance of Up</span><b id="fair">–</b></div>
   </div>
-  <div class="tp" id="tprow" hidden><label for="tpon"><input type="checkbox" id="tpon">Take profit at</label><label for="tpv">+<input id="tpv" type="number" min="1" max="98" step="1">¢</label></div>
+  <div class="tp" id="tprow" hidden><span><label for="tpon"><input type="checkbox" id="tpon">Take profit at</label><label for="tpv">+<input id="tpv" type="number" min="1" max="98" step="1" aria-label="Cents above your entry price">¢</label></span></div>
   <p id="tmsg" role="status" class="mute"></p>
   <div id="setup" hidden><ol>
     <li>On your computer, download <a href="kex-ftp-trader.zip">KEX-FTP Trader</a>, unzip it and double-click <b>start.bat</b>.</li>
@@ -137,7 +144,7 @@ footer{color:var(--mute);font-size:14px;padding:6px 4px;max-width:78ch}
     <li>Come back here and connect. If your browser asks to reach apps on this device, choose Allow.</li>
     <li>It starts with practice money. For real money, press <b>Practice</b> at the top of the KEX-FTP Trader page. It goes back to practice each time you close it.</li></ol>
     <button class="solid" id="tcon">Connect</button></div>
-  <table id="pos" hidden><tbody></tbody></table>
+  <div id="pos" hidden></div>
 </section>
 
 <section class="card record" hidden>
@@ -161,7 +168,7 @@ footer{color:var(--mute);font-size:14px;padding:6px 4px;max-width:78ch}
   <p><b>All three agree is tested, not proven.</b> It was chosen on 40 days, then checked on 1 to 25 December: 156 calls, 98.1% right, +4.6 cents a contract after app fees, with a likely range of +2.7 to +6.4. One wrong call costs about as much as 14 right ones earn, so a few extra losses would erase that.</p>
   <p><b>A high win rate is not the same as profit.</b> A call bought at 91 cents wins 9 cents or loses 91, so about 92 in 100 must be right just to break even.</p>
   <p><b>The 15 minute rules are weaker.</b> On 30 unseen days of Bitcoin markets they averaged about +1 cent a contract at API fees, with ranges from about −3 to +4. They were tested every 10 seconds; this page checks once a minute.</p>
-  <p><b>Ethereum and Solana have no calls yet.</b> The rules were built on Bitcoin. Calls for the other two stay off until rules have been tested on their own past markets.</p>
+  <p class="othercoins" hidden><b>Ethereum and Solana have no calls yet.</b> The rules were built on Bitcoin. Calls for the other two stay off until rules have been tested on their own past markets.</p>
   <p class="record" hidden><b>The track record is worked out from past prices,</b> with the same code that makes live calls. It includes markets from when this page was closed, and every losing call. A real order placed seconds later may cost more.</p>
   <p><b>Prices.</b> Polymarket US gives the blue line, the target, the costs and the results. Candles are Coinbase's, so they can sit a little above or below the blue line. Our chance is worked out from Binance's one second prices, which the rules were tested on.</p>
 </div></details>
@@ -237,10 +244,11 @@ const Engine = (() => {
 {
 const $ = id => document.getElementById(id), GW = 'https://gateway.polymarket.us/v1', BN = 'https://data-api.binance.vision/api/v3', CB = 'https://api.exchange.coinbase.com', CBWS = 'wss://ws-feed.exchange.coinbase.com';
 const SHOW_RECORD = false; // true brings the track record back
+const SHOW_COINS = ['btc']; // add 'eth' and 'sol' to bring those pages back
 const { COINS, RULES, slug, model, side, judge, paid, mid } = Engine;
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem('kexftp:' + k)) ?? d; } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem('kexftp:' + k, JSON.stringify(v)); } catch {} };
-const cfg = Object.assign({ coin: 'btc', win: 300, hrs: 6, stake: 10, fee: .11, sound: false, tf: 60 }, load('cfg', {}));
+const cfg = Object.assign({ coin: 'btc', win: 300, hrs: 6, stake: 10, fee: .11, sound: false, tf: 60 }, load('cfg', {})); if (!SHOW_COINS.includes(cfg.coin)) cfg.coin = 'btc';
 if (!COINS[cfg.coin]) cfg.coin = 'btc'; if (!RULES[cfg.win]) cfg.win = 300;
 const TF = { 60: ['1 minute', 0, ''], 300: ['5 minute', 36, '1M'], 900: ['15 minute', 44, '15M'], 3600: ['1 hour', 48, '1H'], 86400: ['1 day', 60, '1D'] }; // name, candles shown, size of the blue line's older steps
 if (!TF[cfg.tf]) cfg.tf = 60;
@@ -402,11 +410,11 @@ function paint() {
 const began = Date.now() / 1000;
 
 // ---------- Trading, through KEX-FTP Trader on this computer. The key and the limits live there, never here. ----------
-const LOCAL = 'http://127.0.0.1:8770'; let pub = {}, T = null, sending = false, lost = 0, setup = false, polling = false, rowKey = '';
+const LOCAL = 'http://127.0.0.1:8770'; let pub = {}, T = null, sending = false, lost = 0, setup = false, polling = false, rowKey = '', pressing = false; const typed = {};
 async function local(path, body) {
   let r; const o = { mode: 'cors', targetAddressSpace: 'loopback', cache: 'no-store', signal: AbortSignal.timeout(body ? 20000 : 5000) };
   try { r = await fetch(LOCAL + path, body ? { ...o, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : o); }
-  catch { throw Object.assign(Error(path === '/api/buy' || path === '/api/sell' ? 'KEX-FTP Trader didn’t answer. Check your positions there before you click again.' : 'Can’t reach KEX-FTP Trader. Check that it’s running on this computer and that your browser allows this site to reach it.'), { gone: true }); }
+  catch { throw Object.assign(Error(/^.api.(buy|sell|tp)$/.test(path) ? 'KEX-FTP Trader didn’t answer. Check your positions there before you click again.' : 'Can’t reach KEX-FTP Trader. Check that it’s running on this computer and that your browser allows this site to reach it.'), { gone: true }); }
   const d = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(Error(d.allow === false ? 'KEX-FTP Trader is running. Now tick “Let my KEX-FTP signals website send trades” in its Settings, then connect again.' : d.error || 'That didn’t work.'), { off: d.allow === false }); return d;
 }
 const tell = (t, c = '') => { $('tmsg').textContent = t; $('tmsg').className = c || 'mute'; };
@@ -427,7 +435,7 @@ async function order(path, body) {
 const buy = d => here() && order('/api/buy', { slug: T.market.slug, side: d, total: total(), seen: quote(d), kind: 'market' });
 function ticket() {
   const on = !!T, ok = here(), k = cur && cur.call, amt = total();
-  $('tctl').hidden = $('tprow').hidden = !on; $('tlink').hidden = on; $('tlink').textContent = setup ? 'Close' : 'Set up one-click trading'; $('setup').hidden = on || !setup;
+  $('tctl').hidden = $('tprow').hidden = !on; $('tlink').hidden = on; $('tlink').textContent = setup ? 'Close' : 'Set up trading'; $('setup').hidden = on || !setup;
   $('tmode').textContent = !on ? 'Market prices' : T.mode === 'real' ? 'Real money' : 'Practice money'; $('tmode').parentNode.className = 'acct' + (on && T.mode === 'real' ? ' real' : '');
   $('tcash').textContent = !on ? '' : T.cash == null ? 'Loading your balance' : `$${T.cash.toFixed(2)} available`;
   for (const [d, box] of [['UP', 'au'], ['DOWN', 'ad']]) {
@@ -442,11 +450,25 @@ function ticket() {
   const note = !ok ? (T.market && (T.asset !== cfg.coin.toUpperCase() || T.minutes !== cfg.win / 60) ? 'move' : '') : T.mode === 'real' && !T.book?.live ? 'Waiting for live prices from Polymarket.' : T.error || T.acct_error || (T.book && !T.book.live ? 'Practice prices refresh every few seconds. Connect your key in KEX-FTP Trader for the live order book.' : '');
   if (note === 'move' && !sending) { if ($('tmsg').textContent.indexOf('is on') < 0) { tell(`KEX-FTP Trader is on ${T.asset} ${T.minutes} min. `, 'err'); const b = el('button', 'Use this market', 'quiet'); b.addEventListener('click', () => { tell(''); usemarket(); }); $('tmsg').append(b); } }
   else if (note && !$('tmsg').textContent) tell(note); else if (!note && /^(Waiting for live|Practice prices|KEX-FTP Trader is on)/.test($('tmsg').textContent)) tell('');
-  const rk = JSON.stringify([T.held, sending]); if (rk === rowKey) return; rowKey = rk; $('pos').hidden = !T.held.length;
-  $('pos').firstElementChild.replaceChildren(...T.held.map(h => {
-    const r = el('tr'), n = h.size / 100, over = h.end <= now(), gain = h.bid != null && h.entry != null ? (h.bid - h.entry) * n / 100 : null, td = el('td'), b = el('button', over ? 'Waiting for result' : h.bid == null ? 'No buyers' : `Sell at ${Math.round(h.bid)}¢`); b.disabled = over || sending || h.bid == null; b.addEventListener('click', () => order('/api/sell', { slug: h.slug, side: h.side, seen: h.bid, share: 1 })); td.append(b);
-    r.append(el('td', `${+n.toFixed(2)} ${h.side === 'UP' ? 'Up' : 'Down'}`), el('td', (h.entry == null ? '' : `bought at ${h.entry.toFixed(1)}¢`) + (h.tp.length ? `, take profit ${h.tp.map(x => Math.round(x) + '¢').join(', ')}` : '')), el('td', gain == null ? '' : money(gain), gain == null ? '' : gain >= 0 ? 'u' : 'd'), td); return r; }));
+  const rk = JSON.stringify([T.held, T.held.map(h => h.end <= now()), sending]); if (rk === rowKey || pressing || document.activeElement?.matches('#pos input')) return; rowKey = rk; $('pos').hidden = !T.held.length;
+  const focus = document.activeElement?.closest?.('#pos') ? document.activeElement.dataset.f : null;
+  $('pos').replaceChildren(...T.held.map(position)); if (focus) $('pos').querySelector(`[data-f="${focus}"]`)?.focus();
 }
+function position(h) { // one position: what it's worth, Sell and take profit
+  const n = h.size / 100, word = h.side === 'UP' ? 'Up' : 'Down', over = h.end <= now(), gain = h.bid != null && h.entry != null ? (h.bid - h.entry) * n / 100 : null, box = el('div', null, 'pos'), row = el('div', null, 'row'), off = over || sending;
+  const b = el('button', over ? 'Waiting for result' : h.bid == null ? 'No buyers' : `Sell at ${Math.round(h.bid)}¢`); b.disabled = off || h.bid == null; b.dataset.f = h.slug + 'sell'; b.addEventListener('click', () => order('/api/sell', { slug: h.slug, side: h.side, seen: h.bid, share: 1 }));
+  row.append(el('b', `${+n.toFixed(2)} ${word}`), el('span', h.entry == null ? '' : `bought at ${h.entry.toFixed(1)}¢`, 'mute')); if (gain != null) row.append(el('b', money(gain), gain >= 0 ? 'u' : 'd')); row.append(b); box.append(row); if (over) return box;
+  const exits = el('div', null, 'exits'); {
+    const kind = 'tp', name = 'Take profit', at = h.tp.length ? Math.round(h.tp[0]) : null, k = h.slug + kind, e = el('div', null, 'ex'), l = el('label'), w = el('span'), i = el('input'), set = el('button', at == null ? 'Set' : 'Change'), del = el('button', 'Remove');
+    const send = price => { delete typed[k]; i.blur(); order('/api/' + kind, { slug: h.slug, side: h.side, price }); }, look = () => { const v = +i.value; set.disabled = off || !(Number.isInteger(v) && v >= 1 && v <= 99) || v === at; set.className = set.disabled ? '' : 'do'; };
+    i.type = 'number'; i.min = 1; i.max = 99; i.step = 1; i.inputMode = 'numeric'; i.value = typed[k] ?? at ?? ''; i.placeholder = '–'; i.dataset.f = k; i.setAttribute('aria-label', `${name} price in cents for ${word}`); i.disabled = off;
+    i.addEventListener('focus', () => setTimeout(() => i.select(), 0)); i.addEventListener('input', () => { typed[k] = i.value; look(); }); i.addEventListener('keydown', x => { if (x.key === 'Enter' && !set.disabled) send(+i.value); if (x.key === 'Escape') { delete typed[k]; i.value = at ?? ''; look(); i.blur(); } });
+    set.dataset.f = k + 'set'; del.dataset.f = k + 'del'; set.addEventListener('click', () => send(+i.value)); del.addEventListener('click', () => send(null)); del.disabled = off; look();
+    w.append(i, '¢'); l.append(name, w); e.append(l, set); if (at != null) e.append(del); exits.append(e);
+  }
+  box.append(exits); if (h.tp.length && h.tp_size < h.size) box.append(el('p', `The take profit covers ${+(h.tp_size / 100).toFixed(2)} of them.`, 'mute')); return box;
+}
+$('pos').addEventListener('pointerdown', () => { pressing = true; }); for (const e of ['pointerup', 'pointercancel']) addEventListener(e, () => setTimeout(() => { pressing = false; }, 0)); // so a price change can't swallow a click
 $('bUP').addEventListener('click', () => buy('UP')); $('bDOWN').addEventListener('click', () => buy('DOWN')); $('tcon').addEventListener('click', connect);
 $('tlink').addEventListener('click', () => { setup = !setup; tell(''); ticket(); }); $('amt').addEventListener('input', ticket); $('aclr').addEventListener('click', () => { $('amt').value = ''; ticket(); });
 $('tpon').addEventListener('change', e => local('/api/settings', { tp_on: e.target.checked }).then(sync2).catch(x => tell(x.message, 'err')));
@@ -482,6 +504,7 @@ function draw(m) {
 }
 $('chart').addEventListener('pointermove', e => { hover = Math.max(0, e.clientX - $('chart').getBoundingClientRect().left); if (cur) draw(cur); });
 $('chart').addEventListener('pointerleave', () => { hover = null; if (cur) draw(cur); });
+new ResizeObserver(() => { if (cur) draw(cur); }).observe($('chart')); // fit the new size straight away
 
 // ---------- Track record ----------
 const KEY = () => `rec2:${cfg.coin}:${cfg.win}`;
@@ -523,6 +546,7 @@ function show(rec, part, bad) {
 
 // ---------- Controls ----------
 function ui() {
+  $('coins').hidden = SHOW_COINS.length < 2; for (const b of $('coins').children) b.hidden = !SHOW_COINS.includes(b.dataset.c); for (const e of document.querySelectorAll('.othercoins')) e.hidden = SHOW_COINS.length < 2;
   for (const b of $('coins').children) b.setAttribute('aria-pressed', b.dataset.c === cfg.coin); for (const b of $('wins').children) b.setAttribute('aria-pressed', +b.dataset.w === cfg.win);
   $('snd').setAttribute('aria-pressed', cfg.sound); for (const e of document.querySelectorAll('.callonly')) e.hidden = !COINS[cfg.coin].calls; for (const e of document.querySelectorAll('.record')) e.hidden = !SHOW_RECORD || !COINS[cfg.coin].calls; $('hrs').value = cfg.hrs; $('fee').value = cfg.fee; $('ck').textContent = `Coinbase ${cfg.coin.toUpperCase()}/USD, ${TF[cfg.tf][0]}`; $('pk').textContent = cfg.tf === 60 ? 'Polymarket price, a 60 second average' : 'Polymarket price'; for (const b of $('tfs').children) b.setAttribute('aria-pressed', +b.dataset.t === cfg.tf); save('cfg', cfg);
 }

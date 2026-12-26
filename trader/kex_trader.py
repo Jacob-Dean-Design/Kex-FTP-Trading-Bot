@@ -50,7 +50,7 @@ FEE = 0.0695
 ASSETS = ("BTC", "ETH", "SOL", "XRP")
 WINDOWS = (5, 15)
 SITE = os.environ.get("UST_SITE", "https://jacob-dean-design.github.io")     # the only website that may send trades
-SITE_PATHS = {"/api/buy", "/api/sell", "/api/cancel", "/api/pick", "/api/settings"}
+SITE_PATHS = {"/api/buy", "/api/sell", "/api/tp", "/api/cancel", "/api/pick", "/api/settings"}
 SITE_SETTINGS = {"tp_on", "tp"}
 DEFAULTS = {
     "sizes": [5, 20, 50],     # the three buttons, dollars

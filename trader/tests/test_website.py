@@ -40,6 +40,9 @@ assert u.DATA and o.mx.SECRET not in json.dumps(call("/api/state")[1])
 assert buy(d={"kind": "limit", "limit": 50})[0] == 400 and buy(101)[0] == 400 and not ex.posts
 c, d, _ = buy(); assert c == 200 and d["text"].startswith("Bought") and len(ex.posts) == 2, d                                  # the buy and its take profit
 assert t.site_spent["real"]["sum"] == 5
+goal = {"mode": "real", "slug": o.SLUG, "side": "UP", "price": 70}
+for bad in ("https://evil.example", "null", None): assert call("/api/tp", {"click": "e", **goal}, bad)[0] == 403 and len(ex.posts) == 2, bad   # only the KEX-FTP website may
+assert call("/api/tp", {"click": "l1", **goal})[0] == 200 and ex.posts[-1]["price"]["value"] == "0.70"
 c, d, _ = call("/api/sell", {"click": "s1", "mode": "real", "slug": o.SLUG, "side": "UP", "seen": 50, "share": 1}); assert c == 200 and "Sold" in d["text"], d
 assert call("/api/settings", {"tp_on": False, "tp": 7})[0] == 200 and t.settings["tp"] == 7
 call("/api/settings", {"site_day": 12}, mine); assert buy()[0] == 200; c, d, _ = buy(); assert c == 400 and "daily limit" in d["error"], d

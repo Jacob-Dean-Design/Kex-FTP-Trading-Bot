@@ -3,7 +3,8 @@ import os, sys, tempfile, time
 from pathlib import Path
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 os.environ["UST_DATA"] = tempfile.mkdtemp()
-os.environ["UST_API"] = "http://127.0.0.1:9311"
+PORT = int(os.environ.get("TEST_PORT", "9311"))      # set it to run parts side by side
+os.environ["UST_API"] = "http://127.0.0.1:%d" % PORT
 os.environ["NO_PROXY"] = "127.0.0.1"
 import mock_exchange as mx
 import kex_trader as u
@@ -16,11 +17,11 @@ class Pub:
     now = staticmethod(time.time)
 
 
-ex = mx.Exchange(9311)
+ex = mx.Exchange(PORT)
 _connect = None
 import websockets.asyncio.client as wc
 _connect = wc.connect
-wc.connect = lambda url, **k: _connect(url.replace(":9311", ":9312"), **k)      # the mock's stream is one port up
+wc.connect = lambda url, **k: _connect(url.replace(":%d" % PORT, ":%d" % (PORT + 1)), **k)      # the mock's stream is one port up
 
 BIDS, ASKS = [(50, 100), (49, 100), (40, 500)], [(52, 100), (53, 100), (60, 500)]
 n = 0
