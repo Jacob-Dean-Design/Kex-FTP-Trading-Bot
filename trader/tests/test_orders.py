@@ -31,7 +31,7 @@ def fresh(tp=True, real=True, **s):
     """A clean account and trader."""
     with ex.lock:
         ex.cash, ex.net, ex.cost, ex.orders, ex.posts = 500.0, {}, {}, {}, []
-        ex.books[SLUG] = (BIDS, ASKS); ex.quiet_fill = False; ex.fault = None; ex.delay = 0.0; ex.calls = []
+        ex.books[SLUG] = (BIDS, ASKS); ex.quiet_fill = False; ex.fault = None; ex.delay = 0.0; ex.calls = []; ex.tell_fees = True; ex.behind = 0
     for f in Path(os.environ["UST_DATA"]).glob("*.json"): f.unlink()
     t = u.Trader(Pub(), threads=False)
     t.market = {"slug": SLUG, "asset": "BTC", "minutes": 5, "start": START + 300, "end": START + 600, "beat": 1.0, "rate": 0.0695, "min": 1}
@@ -131,6 +131,91 @@ def test_sell_when_take_profit_already_filled():
     t = fresh(); go(t, "/api/buy", side="UP", total=20, seen=52)
     ex.set(SLUG, [(63, 500)], [(65, 500)]); time.sleep(.3)
     no("already sold", go, t, "/api/sell", side="UP", seen=63, share=1); assert ex.net[SLUG] == 0
+
+
+USD = {"tp_unit": "dollars", "tp_usd": 5.0}
+
+
+def resting(t): return [(o["price"], o["size"] - o["filled"]) for o in sync(t)["orders"] if o["action"] == "SELL"]
+
+
+def test_price_for_profit_is_the_lowest_that_works():
+    import random
+    rnd, none = random.Random(4), 0
+    for _ in range(4000):
+        size, entry, usd = rnd.randint(1, 30000), rnd.uniform(1, 98), round(rnd.uniform(.01, 60), 2)
+        bid = rnd.choice([None, rnd.randint(1, 98)]); fee = round(u.fee_dollars(entry, size, u.FEE), 2)
+        keeps = lambda p: size * (p - entry) / 1e4 - fee - (round(u.fee_dollars(p, size, u.FEE), 2) if bid and p <= bid else 0)
+        good = [p for p in range(1, 100) if keeps(p) >= usd - 1e-9]; got = u.price_for_profit(usd, size, entry, fee, u.FEE, bid)
+        assert got == (good[0] if good else None), (size, entry, usd, bid, got); none += got is None
+    assert 0 < none < 4000
+
+
+def test_dollar_take_profit_makes_that_much():
+    for side, seen in (("UP", 52), ("DOWN", 50)):
+        for told in (True, False):
+            t = fresh(**USD); ex.tell_fees = told; had = ex.cash
+            r = go(t, "/api/buy", side=side, total=20, seen=seen); (price, size), = resting(t)
+            assert size == t.acct["real"]["held"][SLUG]["size"] and "Take profit at %d¢" % price in r["text"] and not r["warn"], r
+            row, = t.state()["held"]; assert 5 <= row["tp_gain"] < 5 + size / 1e4 + 1e-9, row
+            yes = price if side == "UP" else 100 - price
+            for p in (yes - 1, yes) if side == "UP" else (yes + 1, yes):       # one cent short of it nothing sells
+                ex.set(SLUG, [(p, 500)], [(p + 2, 500)]) if side == "UP" else ex.set(SLUG, [(p - 2, 500)], [(p, 500)])
+                assert (ex.net[SLUG] == 0) == (p == yes)
+            assert abs((ex.cash - had) - row["tp_gain"]) < .006 and ex.cash - had >= 5 - 1e-6, ex.cash - had
+
+
+def test_dollar_take_profit_out_of_reach_is_said():
+    t = fresh(**USD); r = go(t, "/api/buy", side="UP", total=3, seen=52); assert len(ex.posts) == 1 and not resting(t)
+    assert "can't make $5.00" in r["warn"] and "The most is $2." in r["warn"] and t.acct["real"]["held"], r
+    t = fresh(tp_unit="dollars", tp_usd=.5); go(t, "/api/buy", side="UP", total=3, seen=52); old = resting(t); assert old
+    assert "can't make" in no("The most is", go, t, "/api/tp", side="UP", usd=50) and resting(t) == old             # the old one stays
+
+
+def test_dollar_take_profit_covers_the_whole_position():
+    for behind in (0, 3):                                               # also when the account is slow to show the new contracts
+        t = fresh(**USD); had = ex.cash; go(t, "/api/buy", side="UP", total=20, seen=52); (first, _), = resting(t); ex.behind = behind
+        go(t, "/api/buy", side="UP", total=20, seen=52); ex.behind = 0; (price, size), = resting(t)
+        assert price < first and size == round(ex.net[SLUG] * 100), (first, price, size)
+        ex.set(SLUG, [(price, 900)], [(price + 2, 500)]); assert ex.net[SLUG] == 0 and 5 <= ex.cash - had < 5.8, ex.cash - had
+
+
+def test_dollar_take_profit_filling_while_it_is_replaced():
+    import threading
+    for k in range(12):
+        t = fresh(**USD); go(t, "/api/buy", side="UP", total=20, seen=52); (first, half), = resting(t); ex.delay = .01
+        w = threading.Timer(.012 + k * .006, lambda: ex.set(SLUG, [(first, 15)], [(first + 2, 500)])); w.start()
+        go(t, "/api/buy", side="UP", total=20, seen=52); w.join(); ex.delay = 0
+        for _ in range(3): sync(t)
+        left = sum(q for _, q in resting(t)); assert ex.net[SLUG] >= 0 and left <= round(ex.net[SLUG] * 100), (k, ex.net[SLUG], left)
+        ex.set(SLUG, [(98, 900)], [(99, 900)]); assert ex.net[SLUG] >= 0, (k, ex.net[SLUG])
+
+
+def test_dollar_take_profit_on_a_limit_buy_filling_in_parts():
+    t = fresh(**USD); had = ex.cash; go(t, "/api/buy", side="UP", total=20, seen=52, kind="limit", limit=50); assert not resting(t)
+    ex.set(SLUG, [(48, 100)], [(50, 25)]); sync(t); ex.set(SLUG, [(48, 100)], [(50, 100)])
+    for _ in range(3): sync(t)
+    (price, size), = resting(t); assert size == round(ex.net[SLUG] * 100) and t.state()["held"][0]["fee"] == 0      # it waited, so it paid no fee
+    ex.set(SLUG, [(price, 900)], [(price + 2, 500)]); assert 5 <= ex.cash - had < 5 + size / 1e4 + 1e-6, ex.cash - had
+
+
+def test_take_profit_shown_at_the_click_is_used():
+    t = fresh(); go(t, "/api/buy", side="UP", total=20, seen=52, exit={"on": True, "unit": "dollars", "value": 4}); assert resting(t)[0][0] != 62
+    t = fresh(**USD); go(t, "/api/buy", side="UP", total=20, seen=52, exit={"on": True, "unit": "cents", "value": 7}); assert resting(t)[0][0] == 59
+    t = fresh(); go(t, "/api/buy", side="UP", total=20, seen=52, exit={"on": False}); assert not resting(t)
+    for bad in ({"on": True}, {"on": True, "unit": "dollars", "value": 0}, {"on": True, "unit": "cents", "value": 2.5}, {"on": True, "unit": "x", "value": 5}, {"on": True, "unit": "dollars", "value": float("nan")}):
+        t = fresh(); no("Nothing was sent", go, t, "/api/buy", side="UP", total=20, seen=52, exit=bad); assert not ex.posts
+    t = fresh(); go(t, "/api/buy", side="UP", total=20, seen=52); go(t, "/api/tp", side="UP", usd=6); assert t.state()["held"][0]["tp_gain"] >= 6 and len(resting(t)) == 1
+    for bad in ({"tp_unit": "euros"}, {"tp_usd": 0}, {"tp_usd": "nan"}): no("Check those numbers", t.action, "/api/settings", bad)
+    go(t, "/api/settings", tp_unit="dollars", tp_usd=2.5); assert t.settings["tp_usd"] == 2.5
+
+
+def test_dollar_take_profit_in_practice():
+    t = fresh(real=False, **USD); cash = t.practice.cash; r = go(t, "/api/buy", side="UP", total=20, seen=52); assert not ex.posts and not r["warn"], r
+    p = t.state()["held"][0]["tp"][0]; ex.set(SLUG, [(p, 500)], [(p + 2, 500)]); end = time.time() + 3
+    while t.books[SLUG]["bids"][0][0] != p and time.time() < end: time.sleep(.02)
+    if hasattr(t.practice, "tick"): t.practice.tick()
+    t.protect("practice"); t.refresh("practice"); assert t.practice.held == {} and t.practice.cash - cash >= 5 - 1e-6, (t.practice.held, t.practice.cash - cash)
 
 
 def test_change_and_remove_take_profit():

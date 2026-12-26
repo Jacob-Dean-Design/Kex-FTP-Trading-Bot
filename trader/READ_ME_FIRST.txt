@@ -20,6 +20,9 @@ GOOD TO KNOW
 - Your limits are in Settings: the largest single buy ($100) and the most the website may buy in
   a day ($200). The website can't change them, turn on real money or see your key.
 - Take profit is a real sell order waiting on Polymarket US. It stays there if you close the app.
+- Take profit can be in cents above your entry, or in dollars. In dollars it is the profit after fees on
+  everything you hold on that side, so buying more moves it. If no price up to 99 cents can make that
+  much, the page says so and no take profit is set.
 - There is no stop loss. Polymarket US has no stop order.
 - This has been tested with a stand-in exchange and practice money, not with a real key.
   Make your first real trade $1 and compare it with the Polymarket US app.

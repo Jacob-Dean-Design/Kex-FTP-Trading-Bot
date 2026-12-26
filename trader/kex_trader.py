@@ -52,7 +52,7 @@ ASSETS = ("BTC", "ETH", "SOL", "XRP")
 WINDOWS = (5, 15)
 SITE = os.environ.get("UST_SITE", "https://jacob-dean-design.github.io")     # the only website that may send trades
 SITE_PATHS = {"/api/buy", "/api/sell", "/api/tp", "/api/cancel", "/api/pick", "/api/settings"}
-SITE_SETTINGS = {"tp_on", "tp"}
+SITE_SETTINGS = {"tp_on", "tp", "tp_unit", "tp_usd"}
 # The chart comes from the website, or from the copy next to this file. The browser keeps it sealed off (sandbox),
 # and lets it read public prices only.
 CHART = next((f for f in (HERE / "chart.html", HERE.parent / "index.html") if f.exists()), None)
@@ -66,7 +66,9 @@ DEFAULTS = {
     "sizes": [5, 20, 50],     # the three buttons, dollars
     "one_click": True,        # Up and Down send at once; off = pick a side, then press the trade button
     "tp_on": True,            # place a take profit after each buy
+    "tp_unit": "cents",       # or "dollars": profit after fees on the whole position
     "tp": 10,                 # cents above your entry price
+    "tp_usd": 5.0,            # dollars to make
     "slip": 2,                # most cents a price may move against you and still trade
     "max_order": 100,         # largest single buy, dollars
     "site": False,            # let the KEX-FTP signals website send trades
@@ -76,6 +78,10 @@ DEFAULTS = {
 
 class Refused(Exception):
     """The order was not placed. The text is shown to the user."""
+
+
+class OutOfReach(Refused):
+    """No price up to 99 cents makes that profit."""
 
 
 class Unknown(Exception):
@@ -168,6 +174,16 @@ def lots_for(dollars, price, rate):
     while size > 0 and size / 100 * p + math.ceil(fee_dollars(price, size, rate) * 100 - 1e-9) / 100 > dollars + 1e-9:
         size -= 1
     return size
+
+
+def price_for_profit(usd, size, entry, fee, rate, bid=None):
+    """Lowest whole-cent price that keeps this many dollars after fees when the whole position sells, or None.
+    A sell that waits pays no fee. One at or under the best buyer's price would fill at once and pay it."""
+    for price in range(1, 100):
+        sell_fee = round(fee_dollars(price, size, rate), 2) if bid is not None and price <= bid else 0
+        if size * (price - entry) / 1e4 - fee - sell_fee >= usd - 1e-9:
+            return price
+    return None
 
 
 def other(side):
@@ -529,6 +545,8 @@ class Real:
         o = {"id": x.get("id") or base["id"], "slug": x.get("marketSlug") or base["slug"], "side": side,
              "action": action, "price": price, "size": lots(x.get("quantity")) or (base or {}).get("size", 0),
              "filled": lots(x.get("cumQuantity")), "avg": None, "why": None}
+        said = cents(x.get("commissionNotionalTotalCollected"))
+        o["fee"] = None if said is None else said / 100
         if o["filled"]:
             o["avg"] = self.own(o, cents(x.get("avgPx")))
         state = x.get("state") or ""
@@ -604,7 +622,9 @@ class Practice:
 
     def fill(self, o, price, size, rate):
         sign = -1 if o["action"] == "BUY" else 1
-        self.cash += sign * size * price / 1e4 - round(fee_dollars(price, size, rate), 2)
+        fee = round(fee_dollars(price, size, rate), 2)
+        self.cash += sign * size * price / 1e4 - fee
+        o["fee"] = o.get("fee", 0) + fee
         h = self.held.get(o["slug"], {"side": o["side"], "size": 0, "entry": 0})
         if sign < 0:
             h["entry"] = (h["entry"] * h["size"] + price * size) / (h["size"] + size)
@@ -921,9 +941,9 @@ class Trader:
 
     # ---- take profit
 
-    def track(self, mode, o, tp):
+    def track(self, mode, o, tp, usd=None, now=False):
         t = {"id": o["id"], "slug": o["slug"], "side": o["side"], "action": o["action"], "price": o["price"],
-             "size": o["size"], "tp": tp, "covered": 0, "logged": 0, "value": 0.0, "tries": 0, "end": self.end_of(o["slug"])}
+             "size": o["size"], "tp": tp, "usd": usd, "now": now, "fee": 0.0, "covered": 0, "logged": 0, "value": 0.0, "tries": 0, "end": self.end_of(o["slug"])}
         self.tracks[mode].append(t)
         self.save_tracks(mode)
         return t
@@ -940,32 +960,48 @@ class Trader:
             price = (value - t["value"]) / new          # price of just the new part
             t["logged"], t["value"] = o["filled"], value
             key = t["slug"] + t["side"]
-            mine = self.entries[mode].setdefault(key, [0, 0.0])
+            mine = self.entries[mode].setdefault(key, [0, 0.0, 0.0])
+            if len(mine) < 3:                           # saved by an older version, without fees
+                mine.append(self.usual_fee(t["slug"], mine[0], mine[1] / mine[0]) if mine[0] else 0.0)
             if t["action"] == "BUY":
+                fee = self.usual_fee(t["slug"], o["filled"], o["avg"] or o["price"])
+                if mode == "practice":
+                    fee = o.get("fee") or 0.0
+                elif o.get("fee") is not None:          # a buy that waited may have paid less, one click never does
+                    fee = max(fee, o["fee"]) if t.get("now") else o["fee"]
                 mine[0] += new
                 mine[1] += new * price
+                mine[2] += fee - t.get("fee", 0.0)
+                t["fee"] = fee
                 self.note(mode, "Buy", t["slug"], t["side"], new, price)
             else:
                 entry = mine[1] / mine[0] if mine[0] else None
                 self.note(mode, "Take profit" if t.get("is_tp") else "Sell", t["slug"], t["side"], new, price,
                           None if entry is None else (price - entry) * new / 1e4)
                 if mine[0]:
+                    mine[2] -= mine[2] / mine[0] * min(new, mine[0])
                     mine[1] -= mine[1] / mine[0] * min(new, mine[0])
                     mine[0] = max(0, mine[0] - new)
         need = o["filled"] - t["covered"]
         warn = None
-        if t["action"] == "BUY" and t["tp"] and need > 0:
-            goal = min(99, math.ceil((o["avg"] or o["price"]) + t["tp"] - 1e-6))
+        if t["action"] == "BUY" and (t["tp"] or t.get("usd")) and need > 0:
             self.save_tracks(mode)
             try:
+                if t.get("usd"):
+                    size, goal = self.dollar_plan(mode, t["slug"], t["side"], t["usd"], need)
+                else:
+                    size, goal = need, min(99, math.ceil((o["avg"] or o["price"]) + t["tp"] - 1e-6))
                 self.orders_sent += 1
-                tp = broker.submit(t["slug"], t["side"], "SELL", goal, need, False, auto=True)
+                tp = broker.submit(t["slug"], t["side"], "SELL", goal, size, False, auto=True)
                 if tp["state"] == "rejected":
                     raise Refused(tp["why"])
-                t["covered"] += need
+                t["covered"], t["goal"] = t["covered"] + need, goal
                 mine = self.track(mode, tp, None)
                 mine["is_tp"] = True
                 self.follow(mode, mine, tp)
+            except OutOfReach as e:
+                t["covered"] += need
+                warn = "%s No new take profit was set." % e
             except Refused as e:
                 t["tries"] += 1
                 if t["tries"] >= 4:
@@ -973,18 +1009,66 @@ class Trader:
                     warn = "No take profit is set on %s: %s" % (t["side"].title(), e)
             except Unknown:
                 t["covered"] += need                    # it may be there, so never send a second one
+                self.unsure, self.unsure_at, self.unsure_sell = mode == "real", time.monotonic(), True
                 warn = "Polymarket US didn't confirm the take profit. Check your open orders."
         if new > 0:
             self.entries[mode] = {k: v for k, v in self.entries[mode].items()
                                   if self.end_of(re.sub("(UP|DOWN)$", "", k)) > self.public.now() - 7200}
             write_json(DATA / ("entries-%s.json" % mode), self.entries[mode])
-        done = o["state"] != "open" and (t["covered"] >= o["filled"] or not t["tp"] or t["action"] == "SELL")
+        done = o["state"] != "open" and (t["covered"] >= o["filled"] or not (t["tp"] or t.get("usd"))
+                                         or t["action"] == "SELL")
         if done and t in self.tracks[mode]:
             self.tracks[mode].remove(t)
         self.save_tracks(mode)
         if warn:
             self.note(mode, warn)
         return warn
+
+    def usual_fee(self, slug, size, price):
+        return round(fee_dollars(price, size, self.rates.get(slug, FEE)), 2)
+
+    def paid(self, mode, slug, h):
+        """Your entry price and the fees paid for the whole position."""
+        mine = self.entries[mode].get(slug + h["side"])
+        if mine and mine[0] == h["size"]:
+            price = mine[1] / mine[0]
+            return price, mine[2] if len(mine) > 2 else self.usual_fee(slug, h["size"], price)
+        return h["entry"], None if h["entry"] is None else self.usual_fee(slug, h["size"], h["entry"])
+
+    def goal(self, slug, side, size, entry, fee, usd):
+        """The price that makes this many dollars after fees, or OutOfReach."""
+        if entry is None:
+            raise Refused("Your entry price isn't known, so set this take profit in cents.")
+        book = self.books.get(slug)
+        bids = view(book, side)[1] if book else []
+        price = price_for_profit(usd, size, entry, fee, self.rates.get(slug, FEE), bids[0][0] if bids else None)
+        if price is None:
+            most = size * (99 - entry) / 1e4 - fee
+            raise OutOfReach("%s %s can't make $%.2f after fees, even at 99¢.%s" % (
+                amount(size), side.title(), usd, " The most is $%.2f." % most if most > 0.005 else ""))
+        return price
+
+    def dollar_plan(self, mode, slug, side, usd, new):
+        """How many to sell and at what price, so the whole position makes this many dollars.
+        A first buy needs nothing else. After another buy, the waiting take profit is replaced by one for everything."""
+        a, mine = self.acct.get(mode) or {"held": {}, "orders": []}, self.entries[mode][slug + side]
+        h = a["held"].get(slug)
+        waiting = any(o["slug"] == slug and o["side"] == side and o["action"] == "SELL" for o in a["orders"])
+        if mine[0] == new and not waiting and (not h or h["size"] <= new):
+            return new, self.goal(slug, side, new, mine[1] / mine[0], mine[2], usd)
+        for _ in range(6):                              # until the account shows the new contracts too
+            h = self.refresh(mode)["held"].get(slug)
+            if h and h["side"] == side and h["size"] >= mine[0]:
+                break
+            time.sleep(0.2)
+        if not h or h["side"] != side:
+            raise Refused("Polymarket US doesn't show the position yet.")
+        entry, fee = self.paid(mode, slug, h)
+        price = self.goal(slug, side, h["size"], entry, fee, usd)    # before touching the one that is waiting
+        size = self.freed(slug, side, mode)
+        if size != h["size"]:
+            price = self.goal(slug, side, size, entry, fee * size / h["size"], usd)
+        return size, price
 
     def protect(self, mode):
         """Follow orders that are still working, once a second."""
@@ -1086,10 +1170,24 @@ class Trader:
         size = lots_for(total, cap, m["rate"])
         if size < m["min"]:
             raise Refused("That amount is too small.")
-        tp = int(s["tp"]) if s["tp_on"] else None
-        return self.send(slug, side, "BUY", cap, size, not limit, tp)
+        tp, usd = self.exit_plan(d.get("exit"))
+        return self.send(slug, side, "BUY", cap, size, not limit, tp, usd)
 
-    def send(self, slug, side, action, price, size, now, tp=None):
+    def exit_plan(self, seen):
+        """(cents above entry, dollars to make): what the page showed at the click, or else the settings."""
+        s = self.settings
+        if seen is None:
+            seen = {"on": s["tp_on"], "unit": s["tp_unit"], "value": s["tp_usd" if s["tp_unit"] == "dollars" else "tp"]}
+        if seen.get("on") is not True:
+            return None, None
+        value = float(seen.get("value") or 0)
+        if seen.get("unit") == "dollars" and 0.01 <= value <= 10000:
+            return None, round(value, 2)
+        if seen.get("unit") == "cents" and 1 <= value <= 98 and value == int(value):
+            return int(value), None
+        raise Refused("Check your take profit first. Nothing was sent.")
+
+    def send(self, slug, side, action, price, size, now, tp=None, usd=None):
         mode = self.mode
         self.orders_sent += 1
         try:
@@ -1102,7 +1200,8 @@ class Trader:
                           "It was not sent again. Check your positions below before you click again.")
         if o["state"] == "rejected":
             raise Refused("Polymarket US rejected the order: %s" % o["why"])
-        warn = self.follow(mode, self.track(mode, o, tp), o)
+        t = self.track(mode, o, tp, usd, now)
+        warn = self.follow(mode, t, o)
         try:
             self.refresh(mode)
         except Refused:
@@ -1120,13 +1219,16 @@ class Trader:
             raise Refused("The price moved before the order arrived, so nothing was %s." % word.lower())
         else:
             text = "Limit order placed: %s %s at %d¢" % (amount(size), side.title(), price)
+        if t.get("goal"):
+            text += ". Take profit at %d¢" % t["goal"]
         return {"text": text + ".", "warn": warn}
 
-    def current(self):
+    def current(self, mode=None):
         """The account, asked for again unless the last answer is fresh and newer than our last order."""
-        at, sent = self.acct_at.get(self.mode, (-99, -1))
-        a = self.acct.get(self.mode)
-        return a if a and sent == self.orders_sent and time.monotonic() - at < FRESH else self.refresh()
+        mode = mode or self.mode
+        at, sent = self.acct_at.get(mode, (-99, -1))
+        a = self.acct.get(mode)
+        return a if a and sent == self.orders_sent and time.monotonic() - at < FRESH else self.refresh(mode)
 
     def holding(self, d):
         slug = d.get("slug")
@@ -1138,10 +1240,11 @@ class Trader:
             raise Refused("That position is already closed.")
         return slug, h
 
-    def freed(self, slug, side):
+    def freed(self, slug, side, mode=None):
         """Cancel resting sells so the contracts are free, and return how many can be sold.
         The account is read again while the cancel is on its way, so the two don't add up."""
-        a, broker, mode, done, sold = self.current(), self.broker, self.mode, set(), 0
+        mode = mode or self.mode
+        a, broker, done, sold = self.current(mode), self.real if mode == "real" else self.practice, set(), 0
         h = a["held"].get(slug)
         size = h["size"] if h and h["side"] == side else 0
         for _ in range(3):
@@ -1221,16 +1324,27 @@ class Trader:
 
     def set_tp(self, d):
         slug, h = self.holding(d)
-        price = d.get("price")
-        if price is not None and not 1 <= int(price) <= 99:
+        side, price, usd = h["side"], d.get("price"), d.get("usd")
+        if usd is not None:
+            usd = round(float(usd), 2)
+            if not 0.01 <= usd <= 10000:
+                raise Refused("Set a profit of at least 1 cent.")
+            entry, fee = self.paid(self.mode, slug, h)
+            price = self.goal(slug, side, h["size"], entry, fee, usd)
+        elif price is not None and not 1 <= int(price) <= 99:
             raise Refused("Set a price from 1 to 99 cents.")
         self.usable(slug)
-        size = self.freed(slug, h["side"])
+        size = self.freed(slug, side)
         if price is None:
             self.refresh()
             return {"text": "Take profit removed."}
-        self.place_tp(slug, h["side"], int(price), size)
-        return {"text": "Take profit set at %d¢ for %s %s." % (int(price), amount(size), h["side"].title())}
+        if usd is not None and size != h["size"]:
+            try:
+                price = self.goal(slug, side, size, entry, fee * size / h["size"], usd)
+            except OutOfReach as e:
+                raise Refused("%s Your old take profit had just sold some, and the rest has none now." % e)
+        self.place_tp(slug, side, int(price), size)
+        return {"text": "Take profit set at %d¢ for %s %s." % (int(price), amount(size), side.title())}
 
     def cancel(self, d):
         a = self.refresh()
@@ -1302,6 +1416,14 @@ class Trader:
                 if len(sizes) != 3 or not all(0.01 <= x <= 100000 for x in sizes):
                     raise ValueError
                 s["sizes"] = sizes
+            if "tp_unit" in d:
+                if d["tp_unit"] not in ("cents", "dollars"):
+                    raise ValueError
+                s["tp_unit"] = d["tp_unit"]
+            if "tp_usd" in d:
+                s["tp_usd"] = round(float(d["tp_usd"]), 2)
+                if not 0.01 <= s["tp_usd"] <= 10000:
+                    raise ValueError
             for k, low, high in (("tp", 1, 98), ("slip", 0, 10)):
                 if k in d:
                     s[k] = int(d[k])
@@ -1382,13 +1504,6 @@ class Trader:
 
     # ---- what the page shows
 
-    def entry(self, mode, slug, h):
-        """Your entry price: from orders placed here when they explain the whole position."""
-        mine = self.entries[mode].get(slug + h["side"])
-        if mine and mine[0] == h["size"]:
-            return mine[1] / mine[0]
-        return h["entry"]
-
     def updates(self, allowed):
         """Everything a page shows, sent the moment it changes, and at least once a second."""
         book_no = state_no = -1
@@ -1425,10 +1540,14 @@ class Trader:
             b, end = self.books.get(slug), self.end_of(slug)
             bids = view(b, h["side"])[1] if b and end > now else []
             tps = [o for o in a["orders"] if o["slug"] == slug and o["side"] == h["side"] and o["action"] == "SELL"]
-            rows.append({"slug": slug, "side": h["side"], "size": h["size"], "entry": self.entry(mode, slug, h),
+            entry, fee = self.paid(mode, slug, h)
+            covered = sum(o["size"] - o["filled"] for o in tps)
+            gain = None if entry is None or not tps else sum(
+                (o["size"] - o["filled"]) * (o["price"] - entry) for o in tps) / 1e4 - fee * covered / h["size"]
+            rows.append({"slug": slug, "side": h["side"], "size": h["size"], "entry": entry, "fee": fee, "tp_gain": gain,
                          "bid": bids[0][0] if bids else None, "end": end,
                          "tp": sorted({o["price"] for o in tps}),
-                         "tp_size": sum(o["size"] - o["filled"] for o in tps)})
+                         "tp_size": covered})
         out["held"] = sorted(rows, key=lambda r: r["end"])
         out["orders"] = a["orders"]
         return out

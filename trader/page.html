@@ -36,7 +36,7 @@ canvas{display:block;width:100%;height:400px;touch-action:pan-y;cursor:crosshair
 .total{display:flex;align-items:center;justify-content:space-between;gap:10px}.total label{font-weight:600}.total div{display:flex;align-items:center;font-size:38px;font-weight:650;line-height:1}.total input{border:0;background:transparent;padding:0;text-align:right;width:1ch;font-weight:650;outline-offset:4px}
 .chips{display:grid;grid-template-columns:repeat(3,1fr) auto auto;gap:6px}.chips button{padding:9px 6px}.chips .s{border-color:var(--blue)}
 .line{display:flex;justify-content:space-between;align-items:center;gap:10px}.line label{display:flex;align-items:center;gap:8px}.line .n{width:74px;text-align:right;padding:6px 8px}.sep{border-top:1px solid var(--line);padding-top:12px}
-.sum{display:grid;gap:3px;font-size:14px}.sum div{display:flex;justify-content:space-between;gap:10px}.sum b{font-weight:600;text-align:right}.sum span{color:var(--mute)}
+.unit button{padding:4px 11px}.sum{display:grid;gap:3px;font-size:14px}.sum div{display:flex;justify-content:space-between;gap:10px}.sum b{font-weight:600;text-align:right}.sum span{color:var(--mute)}
 #msg{min-height:22px;font-size:14px}.primary{background:var(--blue);border-color:var(--blue);color:#04152a;padding:12px}.primary:hover:not(:disabled){background:var(--blue);filter:brightness(1.1)}
 table{width:100%;border-collapse:collapse;font-size:14px}th{font-weight:500;color:var(--mute);font-size:12px}th,td{text-align:left;padding:9px 12px 9px 0;border-bottom:1px solid var(--line);white-space:nowrap}td button{padding:6px 11px}td .n{width:62px;padding:5px 7px;text-align:right}.scroll{overflow-x:auto}.empty{padding:18px 0;color:var(--mute)}
 .cell{display:flex;gap:6px;align-items:center}.sell{background:var(--ink);color:var(--bg);border-color:var(--ink)}.sell:hover:not(:disabled){background:#fff}
@@ -67,7 +67,7 @@ dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);bord
 <div class="total num"><label for="amt">Total</label><div>$<input id="amt" inputmode="decimal" autocomplete="off" placeholder="0"></div></div>
 <div class="chips num" id="chips"></div>
 <div class="line" id="limrow" hidden><label for="lim">Limit price</label><span class="cell"><input class="n num" id="lim" type="number" min="1" max="99" step="1">¢</span></div>
-<div class="line sep"><label><input type="checkbox" id="tpon"> Take profit</label><span class="cell">+<input class="n num" id="tp" type="number" min="1" max="98" step="1" aria-label="Cents above your entry price">¢</span></div>
+<div class="line sep"><label><input type="checkbox" id="tpon"> Take profit</label><span class="cell"><span class="tabs unit" id="unit" role="group" aria-label="Take profit in"></span><span id="tppre">+</span><input class="n num" id="tp" type="number" inputmode="decimal"><span id="tpsuf">¢</span></span></div>
 <div class="two num" id="sides"><button class="go UP" id="UP">Buy Up<b>–</b></button><button class="go DOWN" id="DOWN">Buy Down<b>–</b></button></div>
 <button class="primary" id="trade" hidden></button>
 <div class="two num" role="group" aria-label="Sell now"><button class="out" id="sUP"><span>Sell Up</span><small></small></button><button class="out" id="sDOWN"><span>Sell Down</span><small></small></button></div>
@@ -139,7 +139,7 @@ const id=()=>crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.rando
 async function order(path,body,btn){if(sending)return;sending=true;say("Sending…");draw();
  try{const r=await post(path,{click:id(),mode:S.mode,...body});say([r.text,r.warn].filter(Boolean).join(" "),r.warn?"down":"up");return r}
  catch(e){say(e.message,"down")}finally{sending=false;rowsKey="";await tick()}}
-async function buy(s){if(!S||!S.market)return;await order("/api/buy",{slug:S.market.slug,side:s,total:total(),seen:book(s).ask,kind,limit:Number($("lim").value)})}
+async function buy(s){if(!S||!S.market)return;await order("/api/buy",{slug:S.market.slug,side:s,total:total(),seen:book(s).ask,kind,limit:Number($("lim").value),exit:exitPlan()})}
 for(const s of["UP","DOWN"])$(s).onclick=()=>{if(S.settings.one_click)buy(s);else{side=s;draw()}};
 // Quick exits: sell everything held on that side of the market on show. A resting take profit is taken off first.
 const mine=s=>S&&S.market&&S.held.find(h=>h.slug==S.market.slug&&h.side==s);
@@ -148,15 +148,24 @@ $("trade").onclick=()=>buy(side);
 $("lim").oninput=()=>{limTouched=true;draw()};
 const save=async d=>{try{await post("/api/settings",d);await tick()}catch(e){say(e.message,"down")}};
 $("one").onchange=e=>save({one_click:e.target.checked});$("tpon").onchange=e=>save({tp_on:e.target.checked});
-$("tp").onchange=e=>save({tp:Number(e.target.value)});
+$("tp").onchange=e=>save(inUsd()?{tp_usd:Number(e.target.value)}:{tp:Number(e.target.value)});
+// Take profit in cents above the entry, or in dollars after fees for the whole position.
+const inUsd=()=>S&&S.settings.tp_unit=="dollars",exitPlan=()=>({on:$("tpon").checked,unit:inUsd()?"dollars":"cents",value:Number($("tp").value)});
+group("unit",[["cents","¢"],["dollars","$"]],()=>S&&S.settings.tp_unit,u=>{$("tp").blur();save({tp_unit:u})});
 
+const feeOf=(q,c)=>Math.round(S.market.rate*q*c*(1-c/100))/100;
+function goalOf(s,p,q){const v=exitPlan(),h=inUsd()?mine(s):null,n=h?h.size/100:0;if(!v.on||!(v.value>0)||h&&h.entry==null)return null; // same sums as goal() in kex_trader.py
+ const all=q+n,entry=(q*p+(h?n*h.entry:0))/all,fee=feeOf(q,p)+(h?h.fee:0),bid=book(s).bid,keep=c=>all*(c-entry)/100-fee;
+ if(v.unit=="cents"){const c=Math.min(99,Math.ceil(p+v.value-1e-6));return{price:c,gain:keep(c)}}
+ for(let c=1;c<=99;c++)if(keep(c)-(bid&&c<=bid?feeOf(all,c):0)>=v.value-1e-9)return{price:c,gain:keep(c)};return{most:keep(99),want:v.value}}
 function estimate(s){const t=total(),b=book(s),p=kind=="limit"?Number($("lim").value):b.ask;if(!p||!t||!S.market)return null;
- const f=S.market.rate,each=c=>c/100+f*c/100*(1-c/100),q=t/each(kind=="limit"?p:Math.min(99,p+S.settings.slip)),cost=q*each(p);const tp=S.settings.tp_on?Math.min(99,p+S.settings.tp):null;return{p,q,win:q-cost,tp,tpgain:tp?q*tp/100-cost:null}}
+ const f=S.market.rate,each=c=>c/100+f*c/100*(1-c/100),q=Math.floor(t/each(kind=="limit"?p:Math.min(99,p+S.settings.slip))*100)/100;if(!q)return null;return{p,q,win:q-q*each(p),tp:goalOf(s,p,q)}}
 function draw(){if(!S)return;if(sumMode!=S.mode){sumMode=S.mode;$("amt").value=sums[sumMode]||""}$("amt").style.width=Math.max(1,Math.min(8,$("amt").value.length||1))+.3+"ch";const s=S.settings,m=S.market,real=S.mode=="real";document.body.className=real?"real":"";
  $("cashl").textContent=real?"Real cash":"Practice cash";$("cash").textContent=usd(S.cash);
  $("mode").textContent=real?"Real money: on":"Practice";$("mode").title=real?"Go back to practice":"Turn on real money";$("acct").textContent=S.key?"Key …"+S.key:"Connect account";
  $("assets").sync();$("mins").sync();chips();
- for(const[i,v]of[["one",s.one_click],["tpon",s.tp_on]])$(i).checked=v;if(document.activeElement!=$("tp"))$("tp").value=s.tp;
+ for(const[i,v]of[["one",s.one_click],["tpon",s.tp_on]])$(i).checked=v;if(document.activeElement!=$("tp")||$("tp").dataset.u!=s.tp_unit)$("tp").value=inUsd()?s.tp_usd:s.tp;$("tp").dataset.u=s.tp_unit;$("unit").sync();
+ $("tppre").textContent=inUsd()?"$":"+";$("tpsuf").textContent=inUsd()?"":"¢";$("tp").setAttribute("aria-label",inUsd()?"Dollars to make after fees":"Cents above your entry price");
  const left=m?Math.max(0,m.end-local.now):0;
  $("title").textContent=m?`${m.asset} Up or Down`:"Loading…";
  if(m){const h=t=>new Date(t*1000).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});$("when").textContent=`${h(m.start)} to ${h(m.end)} · ${m.minutes} minutes`}
@@ -172,7 +181,7 @@ function draw(){if(!S)return;if(sumMode!=S.mode){sumMode=S.mode;$("amt").value=s
  const t=$("trade");t.hidden=s.one_click;t.textContent=`Buy ${word(side)}${total()?" for up to "+usd(total()):""}`;t.disabled=!ok||sending||!total();
  const rows=[];const e1=estimate("UP"),e2=estimate("DOWN");const show=s.one_click?[["UP",e1],["DOWN",e2]]:[[side,side=="UP"?e1:e2]];
  for(const[d,e]of show)if(e){rows.push(el("div",{},el("span",{textContent:`${word(d)}: about ${e.q.toFixed(1)} contracts`}),el("b",{textContent:`${usd(e.win)} if it wins`})));
-  if(e.tp)rows.push(el("div",{},el("span",{textContent:`Take profit at ${ct(e.tp)}`}),el("b",{textContent:usd(e.tpgain)+" profit"})))}
+  if(e.tp)rows.push(el("div",{},el("span",{textContent:e.tp.price?`Take profit at ${ct(e.tp.price)}`:`Can't make ${usd(e.tp.want)}`}),el("b",{textContent:e.tp.price?usd(e.tp.gain)+" profit":e.tp.most>0?`${usd(e.tp.most)} is the most`:"no profit left",className:e.tp.price?"":"down"})))}
  $("sum").replaceChildren(...rows,el("div",{className:"mute",textContent:total()?"Your total is the most you spend, fee included.":"Click the sizes to add to your total."}));
  const bar=$("bar");let text="",bad=false;
  if(S.error)[text,bad]=[S.error,true];else if(S.unsure)[text,bad]=["Checking what happened to your last order. Buying is paused.",true];
@@ -194,14 +203,14 @@ const pill=s=>el("b",{className:s=="UP"?"up":"down",textContent:word(s)});
 function lists(){const box=$("list");
  for(const e of $("tabs").children){const n={held:S.held.length,orders:S.orders.length}[e.dataset.v],base={held:"Positions",orders:"Open orders",history:"History"}[e.dataset.v];e.textContent=n?`${base} (${n})`:base}
  if(box.contains(document.activeElement)&&document.activeElement.tagName=="INPUT")return;
- const key=JSON.stringify([tab,sending,tab=="held"?[S.held,S.held.map(h=>h.end<local.now)]:tab=="orders"?S.orders:S.history]);if(key==rowsKey)return;rowsKey=key;let t;
+ const key=JSON.stringify([tab,sending,inUsd(),tab=="held"?[S.held,S.held.map(h=>h.end<local.now)]:tab=="orders"?S.orders:S.history]);if(key==rowsKey)return;rowsKey=key;let t;
  if(tab=="held")t=S.held.length&&table(["Market","Side","Contracts","Entry","Price now","Profit","Take profit",""],S.held.map(h=>{const over=h.end<=local.now,g=h.bid!=null&&h.entry!=null?(h.bid-h.entry)*h.size/1e4:null;
-  const inp=el("input",{className:"n",type:"number",min:1,max:99,value:h.tp[0]??"",placeholder:"none"});inp.setAttribute("aria-label","Take profit price in cents");const partial=h.tp.length&&h.tp_size<h.size;
-  const set=el("button",{textContent:"Set",disabled:over||sending,onclick:()=>{const v=Number(inp.value);inp.blur();order("/api/tp",{slug:h.slug,side:h.side,price:inp.value?v:null})}});
+  const $$=inUsd(),inp=el("input",{className:"n",type:"number",min:$$?.01:1,max:$$?10000:99,step:$$?"any":1,value:$$?h.tp_gain==null?"":h.tp_gain.toFixed(2):h.tp[0]??"",placeholder:"none"});inp.setAttribute("aria-label",$$?"Take profit in dollars after fees":"Take profit price in cents");const partial=h.tp.length&&h.tp_size<h.size;
+  const set=el("button",{textContent:"Set",disabled:over||sending,onclick:()=>{const v=Number(inp.value);inp.blur();order("/api/tp",{slug:h.slug,side:h.side,...($$&&inp.value?{usd:v}:{price:inp.value?v:null})})}});
   const off=el("button",{textContent:"Remove",hidden:!h.tp.length,disabled:over||sending,onclick:()=>order("/api/tp",{slug:h.slug,side:h.side,price:null})});
   const sell=n=>()=>order("/api/sell",{slug:h.slug,side:h.side,seen:h.bid,share:n});
   return[nameOf(h.slug),pill(h.side),amt(h.size),ct(h.entry),ct(h.bid),g==null?"–":el("b",{className:g<0?"down":"up",textContent:usd(g)}),
-   over?"":el("span",{className:"cell"},inp,"¢",set,off,...(h.tp.length>1?[el("span",{className:"mute",textContent:`also ${h.tp.slice(1).map(ct).join(", ")}`})]:[]),...(partial?[el("span",{className:"mute",textContent:`covers ${amt(h.tp_size)}`})]:[])),
+   over?"":el("span",{className:"cell"},...($$?["$",inp]:[inp,"¢"]),set,off,...(h.tp.length&&h.tp_gain!=null?[el("span",{className:"mute",textContent:$$?`sells at ${ct(h.tp[0])}`:`makes ${usd(h.tp_gain)}`})]:[]),...(h.tp.length>1?[el("span",{className:"mute",textContent:`also ${h.tp.slice(1).map(ct).join(", ")}`})]:[]),...(partial?[el("span",{className:"mute",textContent:`covers ${amt(h.tp_size)}`})]:[])),
    over?el("span",{className:"mute",textContent:"Waiting for the result"}):el("span",{className:"cell"},el("button",{className:"sell",textContent:"Sell all",disabled:sending||h.bid==null,onclick:sell(1)}),el("button",{textContent:"Sell half",disabled:sending||h.bid==null,onclick:sell(.5)}))]}));
  if(tab=="orders")t=S.orders.length&&table(["Market","Order","Price","Filled",""],S.orders.map(o=>[nameOf(o.slug),el("span",{},(o.action=="BUY"?"Buy ":"Sell "),pill(o.side)),ct(o.price),`${amt(o.filled)} of ${amt(o.size)}`,el("button",{textContent:"Cancel",disabled:sending,onclick:()=>order("/api/cancel",{id:o.id})})]));
  if(tab=="history")t=S.history.length&&table(["Time","What","Market","Side","Contracts","Price","Profit before fees"],S.history.map(h=>[new Date(h.t*1000).toLocaleTimeString([],{hour:"numeric",minute:"2-digit",second:"2-digit"}),h.what,h.slug?nameOf(h.slug):"",h.side?pill(h.side):"",h.size?amt(h.size):"",h.price==null?"":ct(h.price),h.gain==null?"":el("b",{className:h.gain<0?"down":"up",textContent:usd(h.gain)})]));
@@ -234,7 +243,7 @@ $("acct").onclick=()=>{$("kerr").textContent="";$("kid").value=$("ksec").value="
 $("kgo").onclick=async()=>{const b=$("kgo");b.disabled=true;$("kerr").textContent="";try{await post("/api/key",{key_id:$("kid").value,secret:$("ksec").value,remember:$("krem").checked});$("kid").value=$("ksec").value="";$("dkey").close();say("Connected. You are still in practice.","up");await tick()}catch(e){$("kerr").textContent=e.message}b.disabled=false};
 $("kforget").onclick=async()=>{try{await post("/api/forget",{});$("dkey").close();await tick()}catch(e){$("kerr").textContent=e.message}};
 $("mode").onclick=async()=>{if(S.mode=="real"){try{await post("/api/mode",{mode:"practice"});rowsKey="";await tick()}catch(e){say(e.message,"down")}return}
- if(!S.key)return $("acct").onclick();const s=S.settings;$("rerr").textContent="";$("rtext").textContent=(s.one_click?`One click is on, so each press of Buy Up or Buy Down sends a real order straight away, up to ${usd(s.max_order)}. There is no second question.`:`The Buy button will send real orders, up to ${usd(s.max_order)} each.`)+(s.tp_on?` A take profit is placed ${s.tp}¢ above each entry.`:" Take profit is off.");$("dreal").showModal()};
+ if(!S.key)return $("acct").onclick();const s=S.settings;$("rerr").textContent="";$("rtext").textContent=(s.one_click?`One click is on, so each press of Buy Up or Buy Down sends a real order straight away, up to ${usd(s.max_order)}. There is no second question.`:`The Buy button will send real orders, up to ${usd(s.max_order)} each.`)+(s.tp_on?inUsd()?` A take profit is placed to make ${usd(s.tp_usd)} after fees.`:` A take profit is placed ${s.tp}¢ above each entry.`:" Take profit is off.");$("dreal").showModal()};
 $("rgo").onclick=async()=>{try{await post("/api/mode",{mode:"real",agree:true});$("dreal").close();rowsKey="";say("Real money is on. Start with your smallest size.","down");await tick()}catch(e){$("rerr").textContent=e.message}};
 $("gear").onclick=()=>{const s=S.settings;s.sizes.forEach((v,i)=>$("z"+i).value=v);$("smax").value=s.max_order;$("sslip").value=s.slip;$("ssite").checked=s.site;$("sday").value=s.site_day;$("serr").textContent="";$("dset").showModal()};
 $("sgo").onclick=async()=>{try{await post("/api/settings",{sizes:[0,1,2].map(i=>$("z"+i).value),max_order:$("smax").value,slip:$("sslip").value,site:$("ssite").checked,site_day:$("sday").value});$("dset").close();await tick()}catch(e){$("serr").textContent=e.message}};

@@ -25,6 +25,7 @@ class Exchange:
         self.cash, self.net, self.cost, self.orders, self.posts = 500.0, {}, {}, {}, []
         self.books, self.quiet_fill, self.fault = {}, False, None
         self.ws_send = True
+        self.tell_fees, self.behind = True, 0                # say what fees were charged; account reads that still show the past
         self.delay, self.calls, self.news = 0.0, [], 0       # one trip in seconds, what was asked and when, account changes
         ex = self
 
@@ -109,19 +110,20 @@ class Exchange:
         amt = lambda c: {"value": "%.4f" % (c / 100), "currency": "USD"}
         return {"id": o["id"], "marketSlug": o["slug"], "intent": o["intent"], "price": amt(o["price"]), "quantity": o["qty"],
                 "cumQuantity": o["cum"], "leavesQuantity": o["qty"] - o["cum"], "state": o["state"],
-                "avgPx": amt(o["val"] / o["cum"]) if o["cum"] else None}
+                "avgPx": amt(o["val"] / o["cum"]) if o["cum"] else None,
+                **({"commissionNotionalTotalCollected": {"value": "%.2f" % round(o["fee"], 2), "currency": "USD"}} if self.tell_fees else {})}
 
     def place(self, b):
         yes = float(b["price"]["value"]) * 100
-        o = {"id": uuid.uuid4().hex, "slug": b["marketSlug"], "intent": b["intent"], "price": yes, "qty": b["quantity"], "cum": 0.0, "val": 0.0,
+        o = {"id": uuid.uuid4().hex, "slug": b["marketSlug"], "intent": b["intent"], "price": yes, "qty": b["quantity"], "cum": 0.0, "val": 0.0, "fee": 0.0,
              "state": "ORDER_STATE_NEW"}
         self.orders[o["id"]] = o
-        runs = self.match(o)
+        runs = self.match(o, True)
         if o["state"] != "ORDER_STATE_FILLED" and b["tif"].endswith("IMMEDIATE_OR_CANCEL"):
             o["state"] = "ORDER_STATE_CANCELED"; runs.append({"type": "EXECUTION_TYPE_CANCELED", "order": self.show(o)})
         return {"id": o["id"], "executions": runs if b.get("synchronousExecution") and not self.quiet_fill else []}
 
-    def match(self, o):
+    def match(self, o, taker=False):
         # In Up terms, buying Up and selling Down lift offers; the other two hit bids.
         lifts = o["intent"] in ("ORDER_INTENT_BUY_LONG", "ORDER_INTENT_SELL_SHORT")
         bids, offers = self.books[o["slug"]]
@@ -133,7 +135,8 @@ class Exchange:
             net = self.net.get(o["slug"], 0); own = p if "LONG" in o["intent"] else 100 - p
             self.net[o["slug"]] = round(net + (got if lifts else -got), 2)
             buy = "BUY" in o["intent"]
-            self.cash -= (1 if buy else -1) * got * own / 100 + 0.0695 * got * p / 100 * (1 - p / 100)
+            was = round(o["fee"], 2); o["fee"] += 0.0695 * got * p / 100 * (1 - p / 100) if taker else 0
+            self.cash -= (1 if buy else -1) * got * own / 100 + round(o["fee"], 2) - was
             c = self.cost.get(o["slug"], 0)
             self.cost[o["slug"]] = c + got * own / 100 if buy else c * (1 - got / abs(net) if net else 0)
             full = o["cum"] >= o["qty"] - 1e-9
@@ -154,8 +157,10 @@ class Exchange:
         if path == "/v1/orders": return 200, self.place(b)
         if path == "/v1/account/balances": return 200, {"balances": [{"buyingPower": self.cash, "currentBalance": self.cash}]}
         if path == "/v1/portfolio/positions":
-            return 200, {"eof": True, "positions": {s: {"netPosition": str(round(n)), "netPositionDecimal": "%.4f" % n,
+            if self.behind: self.behind -= 1; return 200, self.past
+            self.past = {"eof": True, "positions": {s: {"netPosition": str(round(n)), "netPositionDecimal": "%.4f" % n,
                          "cost": {"value": "%.4f" % self.cost[s], "currency": "USD"}} for s, n in self.net.items() if n}}
+            return 200, self.past
         if path == "/v1/orders/open": return 200, {"orders": [self.show(o) for o in self.orders.values() if o["state"] in live]}
         parts = path.split("/")
         o = self.orders.get(parts[3]) if parts[2] == "order" else None
