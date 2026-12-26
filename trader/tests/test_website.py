@@ -33,6 +33,11 @@ for bad in ("https://evil.example", "null", "https://jacob-dean-design.github.io
 assert call("/api/state", origin=None, **{"Sec-Fetch-Site": "cross-site"})[0] == 403
 assert buy(Host="evil.example:%d" % port)[0] == 403 and buy(**{"Content-Type": "text/plain"})[0] == 403 and not ex.posts
 c, _, h = call("/api/buy", None, u.SITE, "OPTIONS"); assert c == 204 and h["Access-Control-Allow-Origin"] == u.SITE
+for bad in ("https://evil.example", "null"): assert call("/api/live", origin=bad)[0] == 403
+live = urllib.request.urlopen(urllib.request.Request(mine + "/api/live", headers={"Origin": u.SITE})); first = json.loads(live.readline()); assert first["mode"] == "real" and "history" in first and live.headers["Access-Control-Allow-Origin"] == u.SITE
+call("/api/settings", {"site": False}, mine); end = o.time.time() + 4
+while live.readline() and o.time.time() < end: pass
+assert o.time.time() < end and call("/api/live")[0] == 403; call("/api/settings", {"site": True}, mine)                                   # turning the website off ends it
 for path, body in (("/api/mode", {"mode": "real", "agree": True}), ("/api/key", {"key_id": "x", "secret": "y"}), ("/api/forget", {}), ("/api/settings", {"max_order": 9999}), ("/api/settings", {"tp": 5, "site_day": 9999})):
     assert call(path, body)[0] == 400, path
 assert t.settings["max_order"] == 100 and t.settings["site_day"] == 200 and call("/")[0] == 404
@@ -48,4 +53,8 @@ assert call("/api/settings", {"tp_on": False, "tp": 7})[0] == 200 and t.settings
 call("/api/settings", {"site_day": 12}, mine); assert buy()[0] == 200; c, d, _ = buy(); assert c == 400 and "daily limit" in d["error"], d
 sent = len(ex.posts); assert buy(total=float("nan"))[0] == 400 and len(ex.posts) == sent and t.site_spent["real"]["sum"] == 10
 assert call("/api/buy", {"click": "own", "mode": "real", "slug": o.SLUG, "side": "UP", "total": 5, "seen": 52}, mine)[0] == 200    # the app's own page isn't counted
+c, page, h = call("/", origin=None, **{"Sec-Fetch-Site": "none"}); assert c == 200 and h["X-Frame-Options"] == "DENY" and "frame-ancestors 'none'" in h["Content-Security-Policy"]
+assert b'sandbox="allow-scripts"' in page                                                                                     # the chart runs sealed off
+c, page, h = call("/chart", origin=None, **{"Sec-Fetch-Site": "same-origin"}); assert c == 200 and b"KEX-FTP" in page and "sandbox allow-scripts;" in h["Content-Security-Policy"] + ";" and "127.0.0.1" not in h["Content-Security-Policy"]
+assert call("/chart", origin="https://evil.example")[0] == 403
 print("ok   website checks")

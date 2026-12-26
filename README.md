@@ -18,7 +18,7 @@ All public, with no key: Polymarket US (blue line, target, costs, results), Coin
 
 `trader/` is KEX-FTP Trader, a small app for your own computer (`kex-ftp-trader.zip` is the download). The site sends a click to it at `127.0.0.1:8770`, and it places the order with your Polymarket US key. Never put a key in this repository: it is public.
 
-The app accepts trades only from its own page and from `https://jacob-dean-design.github.io`, and only after you allow it in its Settings. The site can't read the key, turn on real money or change your limits. Take profit is a real order waiting on Polymarket US. If the site's address changes, change `SITE` in `trader/kex_trader.py`.
+The app accepts trades only from its own page and from `https://jacob-dean-design.github.io`, and only after you allow it in its Settings. The site can't read the key, turn on real money or change your limits. The app's own page shows this site's chart and calls in a sealed frame (`#embed`), which can't reach the app. Take profit is a real order waiting on Polymarket US. If the site's address changes, change `SITE` in `trader/kex_trader.py`.
 
 Only Bitcoin is shown. To bring Ethereum and Solana back, add `'eth'` and `'sol'` to `SHOW_COINS` in `index.html`. Their prices are still read in the background, because the "All three agree" rule needs them.
 

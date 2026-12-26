@@ -4,6 +4,7 @@ import asyncio, base64, json, threading, time, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from nacl.signing import SigningKey
 from websockets.asyncio.server import serve
+from websockets.exceptions import ConnectionClosed
 
 SEED = SigningKey.generate()
 KEY, SECRET = "test-key-id", base64.b64encode(bytes(SEED)).decode()
@@ -24,6 +25,7 @@ class Exchange:
         self.cash, self.net, self.cost, self.orders, self.posts = 500.0, {}, {}, {}, []
         self.books, self.quiet_fill, self.fault = {}, False, None
         self.ws_send = True
+        self.delay, self.calls, self.news = 0.0, [], 0       # one trip in seconds, what was asked and when, account changes
         ex = self
 
         class H(BaseHTTPRequestHandler):
@@ -39,6 +41,7 @@ class Exchange:
                 n = int(self.headers.get("Content-Length") or 0)
                 body = json.loads(self.rfile.read(n) or b"{}")
                 path = self.path.split("?")[0]
+                time.sleep(ex.delay / 2); ex.calls.append((time.monotonic(), method, path))
                 if not signed(self.headers, method, path):
                     return self.out(401, {"message": "bad signature"})
                 if path == "/v1/orders":
@@ -50,7 +53,9 @@ class Exchange:
                     if ex.fault == "400":
                         ex.fault = None; return self.out(400, {"message": "insufficient funds"})
                 with ex.lock:
-                    self.out(*ex.route(method, path, body))
+                    answer = ex.route(method, path, body)
+                    ex.news += method == "POST"
+                time.sleep(ex.delay / 2); self.out(*answer)
 
             def do_GET(self): self.go("GET")
             def do_POST(self): self.go("POST")
@@ -61,10 +66,23 @@ class Exchange:
 
     async def stream(self, port):
         def check(c, req):
-            if not signed(req.headers, "GET", "/v1/ws/markets"):
+            if req.path not in ("/v1/ws/markets", "/v1/ws/private") or not signed(req.headers, "GET", req.path):
                 return c.respond(401, "no")
 
+        async def private(ws):
+            seen = self.news
+            for _ in range(3): assert json.loads(await ws.recv())["subscribe"]["subscriptionType"].startswith("SUBSCRIPTION_TYPE_")
+            await ws.send('{"heartbeat": {}}')
+            while True:
+                if self.news != seen:
+                    seen = self.news; await ws.send(json.dumps({"requestId": "account-order", "orderSubscriptionUpdate": {"execution": {}}}))
+                await asyncio.sleep(0.005)
+
         async def run(ws):
+            if ws.request.path == "/v1/ws/private":
+                try: return await private(ws)
+                except ConnectionClosed: return
+            last = {}
             slugs = set()
             async def read():
                 async for m in ws:
@@ -75,9 +93,10 @@ class Exchange:
             t = asyncio.create_task(read())
             while not t.done():
                 for s in list(slugs):
-                    if s in self.books and self.ws_send:
+                    if s in self.books and self.ws_send and (last.get(s) != self.books[s] or time.monotonic() - last.get(s + "t", 0) > 0.1):
+                        last[s], last[s + "t"] = self.books[s], time.monotonic()
                         await ws.send(json.dumps({"requestId": "x", "marketData": {"marketSlug": s, "state": "MARKET_STATE_OPEN", **self.wire(s)}}))
-                await asyncio.sleep(0.1)
+                await asyncio.sleep(0.005)
         async with serve(run, "127.0.0.1", port, process_request=check):
             await asyncio.Future()
 
@@ -128,7 +147,7 @@ class Exchange:
             self.books[slug] = (bids, offers)
             for o in self.orders.values():
                 if o["slug"] == slug and o["state"] in ("ORDER_STATE_NEW", "ORDER_STATE_PARTIALLY_FILLED"):
-                    self.match(o)
+                    self.news += bool(self.match(o))
 
     def route(self, method, path, b):
         live = ("ORDER_STATE_NEW", "ORDER_STATE_PARTIALLY_FILLED")

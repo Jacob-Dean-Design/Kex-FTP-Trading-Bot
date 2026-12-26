@@ -13,6 +13,10 @@ Sends trades to your own Polymarket US account from this computer. You need Pyth
 
 GOOD TO KNOW
 - One click on Buy Up or Buy Down sends the order at once. There is no second question.
+- Sell Up and Sell Down sell everything you hold on that side of the market on show, at once.
+  A waiting take profit is taken off first, so nothing is sold twice.
+- The amount you type stays until you change it. Practice and real money each keep their own.
+- The chart and the calls are the KEX-FTP website's. They can't see your account or your key.
 - Your limits are in Settings: the largest single buy ($100) and the most the website may buy in
   a day ($200). The website can't change them, turn on real money or see your key.
 - Take profit is a real sell order waiting on Polymarket US. It stays there if you close the app.

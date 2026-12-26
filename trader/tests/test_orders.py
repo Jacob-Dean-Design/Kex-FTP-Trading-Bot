@@ -31,7 +31,7 @@ def fresh(tp=True, real=True, **s):
     """A clean account and trader."""
     with ex.lock:
         ex.cash, ex.net, ex.cost, ex.orders, ex.posts = 500.0, {}, {}, {}, []
-        ex.books[SLUG] = (BIDS, ASKS); ex.quiet_fill = False; ex.fault = None
+        ex.books[SLUG] = (BIDS, ASKS); ex.quiet_fill = False; ex.fault = None; ex.delay = 0.0; ex.calls = []
     for f in Path(os.environ["UST_DATA"]).glob("*.json"): f.unlink()
     t = u.Trader(Pub(), threads=False)
     t.market = {"slug": SLUG, "asset": "BTC", "minutes": 5, "start": START + 300, "end": START + 600, "beat": 1.0, "rate": 0.0695, "min": 1}
@@ -149,6 +149,15 @@ def test_lost_answer_is_never_sent_twice():
     t = fresh(); ex.fault = "400"; no("insufficient funds", go, t, "/api/buy", side="UP", total=20, seen=52); assert not t.unsure
 
 
+def test_lost_sell_blocks_every_other_sell():
+    for tp in (True, False):
+        t = fresh(tp=tp); go(t, "/api/buy", side="UP", total=20, seen=52); ex.fault = "500"
+        no("may or may not", go, t, "/api/sell", side="UP", seen=50, share=1); n = len(ex.posts)
+        sync(t); no("last sell", go, t, "/api/sell", side="UP", seen=50, share=1)
+        no("last sell", go, t, "/api/tp", side="UP", price=70); assert len(ex.posts) == n
+        t.unsure_at -= 6; sync(t); go(t, "/api/sell", side="UP", seen=50, share=1); assert ex.net[SLUG] == 0
+
+
 def test_fill_without_execution_details():
     t = fresh(); ex.quiet_fill = True; go(t, "/api/buy", side="DOWN", total=20, seen=50)
     assert ex.posts[1]["price"]["value"] == "0.40"
@@ -202,6 +211,67 @@ def test_practice_never_reaches_the_account():
 def test_key_file():
     t = fresh(real=False); t.connect(mx.KEY, mx.SECRET, True); f = u.DATA / "key.json"
     assert f.stat().st_mode & 0o777 == 0o600 and mx.SECRET not in str(t.state()); t.action("/api/forget", {}); assert not f.exists()
+
+
+def sent_after(f):
+    """Seconds from a click until its order reaches the exchange, and the trips made before it."""
+    ex.calls = []; at = time.monotonic(); f()
+    i = max(k for k, c in enumerate(ex.calls) if c[1:] == ("POST", "/v1/orders") and ex.posts[-1]["tif"].endswith("IMMEDIATE_OR_CANCEL")) if ex.posts[-1]["tif"].endswith("IMMEDIATE_OR_CANCEL") else [k for k, c in enumerate(ex.calls) if c[1:] == ("POST", "/v1/orders")][0]
+    return ex.calls[i][0] - at, [c[2] for c in ex.calls[:i]]
+
+
+def test_orders_leave_without_extra_trips():
+    t = fresh(); ex.delay = .04; t.refresh()
+    s, trips = sent_after(lambda: go(t, "/api/buy", side="UP", total=20, seen=52)); print("     buy  %.0f ms" % (s * 1e3)); assert not trips and s < .03 + .02, (s, trips)
+    s, trips = sent_after(lambda: go(t, "/api/sell", side="UP", seen=50, share=1)); print("     sell with a take profit  %.0f ms" % (s * 1e3)); assert s < .2 and flat(), (s, trips)
+    t = fresh(tp=False); go(t, "/api/buy", side="UP", total=20, seen=52); ex.delay = .04
+    s, trips = sent_after(lambda: go(t, "/api/sell", side="UP", seen=50, share=1)); print("     sell  %.0f ms" % (s * 1e3)); assert not trips and s < .05 and flat(), (s, trips)
+
+
+def flat(): return abs(ex.net.get(SLUG, 0)) < 1e-9
+
+
+def test_sell_reads_again_when_the_account_is_old():
+    t = fresh(tp=False); go(t, "/api/buy", side="UP", total=20, seen=52); at, n0 = t.acct_at["real"]; t.acct_at["real"] = (at - 5, n0)
+    ex.net[SLUG] = 10.0; go(t, "/api/sell", side="UP", seen=50, share=1); assert ex.posts[-1]["quantity"] == 10 and flat()      # sold elsewhere meanwhile
+    t = fresh(tp=False); go(t, "/api/buy", side="UP", total=20, seen=52); t.orders_sent += 1; ex.net[SLUG] = 10.0
+    go(t, "/api/sell", side="UP", seen=50, share=1); assert ex.posts[-1]["quantity"] == 10 and flat()                            # an order went out since
+
+
+def test_take_profit_filling_during_a_sell_never_oversells():
+    import threading
+    for k in range(12):
+        t = fresh(); go(t, "/api/buy", side="UP", total=20, seen=52); size = ex.net[SLUG]; ex.delay = .02; lo = [0]
+        def part(): time.sleep(k * .006); ex.set(SLUG, [(62, 7), (50, 500)], [(64, 500)]); time.sleep(.001); ex.books[SLUG] = ([(50, 500)], [(64, 500)])
+        w = threading.Thread(target=part); w.start()
+        try: go(t, "/api/sell", side="UP", seen=50, share=1)
+        except u.Refused as e: print("    ", k, e)
+        w.join(); assert ex.net[SLUG] >= 0, ex.net; a = sync(t); held = a["held"].get(SLUG, {}).get("size", 0)
+        assert sum(o["size"] - o["filled"] for o in a["orders"]) <= held and ex.net[SLUG] in (0, size - 7, size), (k, ex.net, size)
+
+
+def test_background_take_profit_is_seen_by_the_next_sell():
+    t = fresh(); go(t, "/api/buy", side="UP", total=20, kind="limit", limit=45)
+    ex.set(SLUG, [(43, 500)], [(45, 10)]); t.refresh(); t.protect("real")                                # the take profit goes out after the last account read
+    go(t, "/api/sell", side="UP", seen=43, share=1); assert flat() and not [o for o in sync(t)["orders"] if o["action"] == "SELL"]
+
+
+def test_account_change_is_noticed_at_once():
+    t = fresh(); end = time.time() + 3
+    while not t.account_stream.up and time.time() < end: time.sleep(.01)
+    time.sleep(.2); t.recheck.clear(); at = time.monotonic(); ex.news += 1; assert t.recheck.wait(1) and time.monotonic() - at < .1
+
+
+def test_pages_hear_every_change_at_once():
+    import threading
+    t = fresh(); time.sleep(.2); got, on = [], [True]
+    w = threading.Thread(target=lambda: [got.append((time.monotonic(), d)) for d in t.updates(lambda: on[0])], daemon=True); w.start(); time.sleep(.3); took = []
+    for p in (51, 52, 53, 54, 55, 56, 57, 58, 59, 60):
+        at = time.monotonic(); ex.set(SLUG, [(p - 2, 500)], [(p, 500)]); end = at + 1
+        while not (got[-1][1]["book"] and got[-1][1]["book"]["offers"][0][0] == p) and time.monotonic() < end: time.sleep(.001)
+        took.append(time.monotonic() - at)
+    print("     price change to page  %.0f ms, slowest %.0f ms" % (sum(took) / len(took) * 1e3, max(took) * 1e3)); assert max(took) < .15
+    n0 = len(got); time.sleep(1.2); assert len(got) > n0; on[0] = False; assert mx.SECRET not in str(got[-1])
 
 
 if __name__ == "__main__":

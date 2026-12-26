@@ -52,6 +52,7 @@ button,input,select{font:inherit;color:inherit}
 .buy,.fairbox{border:0;border-radius:16px;padding:14px clamp(12px,3.5cqi,18px);text-align:left;display:flex;background:var(--bg)}.buy{flex-direction:column;min-height:112px}.fairbox{grid-column:1/-1;justify-content:space-between;align-items:center}
 .buy b,.fairbox b{font-size:clamp(26px,8cqi,40px);font-weight:600;letter-spacing:-.035em;line-height:1.15}.fairbox b{font-size:24px}.buy span{font-weight:500}.buy small{font-size:14px;min-height:21px}
 @container(min-width:620px){.buys{grid-template-columns:1fr 1fr .8fr}.fairbox{grid-column:auto;flex-direction:column;align-items:flex-start;justify-content:flex-start}.fairbox b{font-size:40px}}
+.side{display:grid;grid-template-rows:1fr auto;gap:8px;min-width:0}.out{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;width:100%;height:auto;min-height:60px;padding:8px clamp(12px,3.5cqi,18px);border:0;border-radius:14px;background:var(--bg);text-align:left;line-height:1.35;cursor:pointer}.out b{font-weight:600}.out span{font-size:14px;white-space:nowrap}.out[hidden]{display:none}.out:disabled{color:var(--mute);cursor:default}.out:not(:disabled):active{transform:scale(.985)}.out:not(:disabled){background:var(--ink);color:var(--card)}
 .buy:disabled{color:var(--ink)}.buy:disabled small{color:var(--mute)}
 .buy.go{cursor:pointer;color:#fff}.buy.go.bu{background:#08745a}.buy.go.bd{background:#c2233c}.buy.go:hover{filter:brightness(1.1)}.buy.go:active{transform:scale(.985)}.buy.go:disabled{opacity:.45;color:#fff;cursor:default}.buy.go:disabled small{color:#fff}
 .chips{display:flex;gap:6px}.chips button{border:0;background:var(--bg);border-radius:12px;min-height:44px;padding:0 14px;font-weight:500;cursor:pointer}
@@ -90,6 +91,10 @@ footer{color:var(--mute);font-size:14px;padding:6px 4px;max-width:78ch}
 #call{grid-column:2;grid-row:2}#trade{grid-column:2;grid-row:3}
 #view{grid-column:1;grid-row:2/span 2;align-self:stretch;min-height:max(540px,calc(100dvh - 100px));display:flex;flex-direction:column}#chart{flex:1 1 0;height:auto;min-height:0}}
 @media(min-width:1700px){body{font-size:17px}.mute,.key,#state{font-size:15px}}
+.embed{color-scheme:dark;--bg:#14181d;--card:#1c2229;--ink:#eef1f4;--mute:#97a3b0;--rule:#313a45;overflow:hidden}
+.embed header,.embed #trade,.embed .record,.embed details,.embed footer{display:none!important}.embed .page{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:none;padding:0;gap:14px}
+.embed .card{border-radius:12px;padding:16px;border:1px solid var(--rule)}.embed #call,.embed #view{grid-column:1;grid-row:auto}.embed #view{display:block;min-height:0}.embed #chart{height:clamp(270px,44vw,440px)}
+.embed #say,.embed #left{font-size:clamp(26px,7cqi,38px)}.embed #call{padding-block:12px}.embed #prog{margin-top:8px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -132,8 +137,8 @@ footer{color:var(--mute);font-size:14px;padding:6px 4px;max-width:78ch}
     <div class="ctl" id="tctl" hidden><span id="chips" class="chips"></span><label for="amt">$<input id="amt" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Dollars to spend"></label><button class="quiet" id="aclr">Clear</button></div>
     <button class="quiet" id="tlink">Set up trading</button></div>
   <div class="buys">
-    <button class="buy bu" id="bUP" disabled><span id="bUPt">Up</span><b id="au">–</b><small id="bUPp"></small></button>
-    <button class="buy bd" id="bDOWN" disabled><span id="bDOWNt">Down</span><b id="ad">–</b><small id="bDOWNp"></small></button>
+    <div class="side"><button class="buy bu" id="bUP" disabled><span id="bUPt">Up</span><b id="au">–</b><small id="bUPp"></small></button><button class="out" id="sUP" disabled hidden><b>Sell Up</b><span id="sUPp">None held</span></button></div>
+    <div class="side"><button class="buy bd" id="bDOWN" disabled><span id="bDOWNt">Down</span><b id="ad">–</b><small id="bDOWNp"></small></button><button class="out" id="sDOWN" disabled hidden><b>Sell Down</b><span id="sDOWNp">None held</span></button></div>
     <div class="fairbox"><span class="mute">Our chance of Up</span><b id="fair">–</b></div>
   </div>
   <div class="tp" id="tprow" hidden><span><label for="tpon"><input type="checkbox" id="tpon">Take profit at</label><label for="tpv">+<input id="tpv" type="number" min="1" max="98" step="1" aria-label="Cents above your entry price">¢</label></span></div>
@@ -244,6 +249,7 @@ const Engine = (() => {
 <script>
 {
 const $ = id => document.getElementById(id), GW = 'https://gateway.polymarket.us/v1', BN = 'https://data-api.binance.vision/api/v3', CB = 'https://api.exchange.coinbase.com', CBWS = 'wss://ws-feed.exchange.coinbase.com';
+const EMBED = location.hash === '#embed' && self !== top; document.documentElement.classList.toggle('embed', EMBED); // only the call and the chart, inside KEX-FTP Trader's page
 const SHOW_RECORD = false; // true brings the track record back
 const SHOW_COINS = ['btc']; // add 'eth' and 'sol' to bring those pages back
 const { COINS, RULES, slug, model, side, judge, paid, mid } = Engine;
@@ -399,13 +405,13 @@ function paint() {
   const okP = t - m.priceAt < 12, okS = t - m.secAt < 8, okL = t - (m.polyAt || 0) < 12, okB = coinbase(m.coin) != null && barsOf(m.coin, cfg.tf).size > 0, wait = sec < 12 && !(okP && okS && okL && okB) || t - began < 12 && !okL;
   $('state').textContent = wait ? 'Connecting' : !okP || !okL ? 'Polymarket delayed' : !okS ? 'Binance delayed' : !okB ? 'Coinbase delayed' : 'Live'; $('state').className = wait ? 'wait' : okP && okS && okL && okB ? '' : 'bad';
   const k = m.call; $('call').className = 'card' + (k ? (k.d > 0 ? ' up' : ' down') : '');
-  const r = m.rows[m.rows.length - 1]; let say, why;
-  if (k) { say = `${k.d > 0 ? '▲ Up' : '▼ Down'} at ${Math.round(k.cost * 100)}¢`; why = `${ruleName(k.rule)}, called at minute ${k.q}. Hold to the result.` + (okP && r ? ` It costs ${Math.round(r[k.d > 0 ? 0 : 1] * 100)}¢ now.` : ''); }
-  else if (!C.calls) { say = `${C.name} price`; why = `Calls are off for ${C.name} until rules have been tested on it.`; }
-  else if (m.checked >= (m.win === 300 ? 4 : 9)) { say = 'No call'; why = 'Nothing passed every test this time. Most markets are skipped.'; }
-  else { say = 'No call yet'; why = `Next check in ${Math.ceil(60 - sec % 60)} seconds.`; }
-  if ($('say').textContent !== say) $('say').textContent = say; $('why').textContent = why;
-  document.title = k ? `${k.d > 0 ? '▲ Up' : '▼ Down'} ${$('left').textContent} · KEX-FTP signals` : 'KEX-FTP signals';
+  const r = m.rows[m.rows.length - 1]; let word, why;
+  if (k) { word = `${k.d > 0 ? '▲ Up' : '▼ Down'} at ${Math.round(k.cost * 100)}¢`; why = `${ruleName(k.rule)}, called at minute ${k.q}. Hold to the result.` + (okP && r ? ` It costs ${Math.round(r[k.d > 0 ? 0 : 1] * 100)}¢ now.` : ''); }
+  else if (!C.calls) { word = `${C.name} price`; why = `Calls are off for ${C.name} until rules have been tested on it.`; }
+  else if (m.checked >= (m.win === 300 ? 4 : 9)) { word = 'No call'; why = 'Nothing passed every test this time. Most markets are skipped.'; }
+  else { word = 'No call yet'; why = `Next check in ${Math.ceil(60 - sec % 60)} seconds.`; }
+  if ($('say').textContent !== word) $('say').textContent = word; $('why').textContent = why;
+  say('call', k ? `${m.coin} ${m.win} ${m.start} ${k.d > 0 ? 'UP' : 'DOWN'}` : ''); document.title = k ? `${k.d > 0 ? '▲ Up' : '▼ Down'} ${$('left').textContent} · KEX-FTP signals` : 'KEX-FTP signals';
   const p = okL ? poly[m.coin].get(m.polyAt) : null, diff = p && m.line ? p - m.line : null, dp = m.coin === 'sol' ? 3 : 2;
   $('now').textContent = p ? usd(p, dp) : '–'; $('line').textContent = m.line ? usd(m.line, dp) : '–';
   $('lead').textContent = diff == null ? '–' : (diff >= 0 ? '▲ ' : '▼ ') + usd(Math.abs(diff), dp); $('lead').className = diff == null ? '' : diff >= 0 ? 'u' : 'd'; $('leadl').textContent = diff == null ? 'Difference' : diff >= 0 ? 'Above target' : 'Below target';
@@ -420,6 +426,12 @@ function paint() {
   draw(m);
 }
 const began = Date.now() / 1000;
+// Inside KEX-FTP Trader: it says which market to show, and hears the height and the call. Nothing else passes between them.
+const say = (kind, value) => { if (EMBED && say[kind] !== value) { say[kind] = value; parent.postMessage({ kexftp: kind, value }, '*'); } };
+if (EMBED) {
+  addEventListener('message', e => { const d = e.data || {}; if (e.source !== parent || !Object.hasOwn(COINS, d.coin) || !Object.hasOwn(RULES, d.win) || (d.coin === cfg.coin && d.win === cfg.win)) return; cfg.coin = d.coin; cfg.win = d.win; pick(); });
+  new ResizeObserver(() => say('height', Math.ceil(document.querySelector('main').getBoundingClientRect().height))).observe(document.querySelector('main')); say('ready', 1);
+}
 
 // ---------- Trading, through KEX-FTP Trader on this computer. The key and the limits live there, never here. ----------
 const LOCAL = 'http://127.0.0.1:8770'; let pub = {}, T = null, sending = false, lost = 0, setup = false, polling = false, rowKey = '', pressing = false; const typed = {};
@@ -431,13 +443,27 @@ async function local(path, body) {
 }
 const tell = (t, c = '') => { $('tmsg').textContent = t; $('tmsg').className = c || 'mute'; };
 const total = () => { const v = +$('amt').value.replace(/[$,\s]/g, ''); return v > 0 && isFinite(v) ? Math.round(v * 100) / 100 : 0; };
+let sumMode = ''; const keep = () => { if (T) { cfg.amt = { ...cfg.amt, [T.mode]: $('amt').value }; save('cfg', cfg); } }; // the amount stays until you change it; practice and real money each keep their own
 const here = () => T && cur && T.market && T.market.slug === slug(cur.coin, cur.win, cur.start);
 const quote = d => { const b = T && T.book; if (!b) return null; const a = b.offers[0], z = b.bids[0]; return d === 'UP' ? a ? a[0] : null : z ? 100 - z[0] : null; };
-async function sync2() { if (polling) return; polling = true; try { T = await local('/api/state'); lost = 0; } catch (e) { if (e.off || ++lost > 2) { T = null; tell(e.message, 'err'); setup = true; } } finally { polling = false; } }
+async function sync2() { if (polling) return; polling = true; try { const d = await local('/api/state'); if (!T || d.now >= T.now) T = d; lost = 0; } catch (e) { if (e.off || ++lost > 2) { T = null; tell(e.message, 'err'); setup = true; } } finally { polling = false; } }
 const usemarket = () => T && local('/api/pick', { asset: cfg.coin.toUpperCase(), minutes: cfg.win / 60 }).then(sync2).then(ticket).catch(e => tell(e.message, 'err'));
+let feed = null, heardAt = 0, feedAt = 0, showing = false;
+async function follow() { // KEX-FTP Trader sends every price and account change the moment it happens
+  if (feed && Date.now() - Math.max(heardAt, feedAt) > 4000) { feed.abort(); feed = null; feedAt = Date.now() + 1000; }
+  if (feed || !T || Date.now() < feedAt) return; const c = feed = new AbortController(); feedAt = Date.now();
+  try {
+    const r = await fetch(LOCAL + '/api/live', { mode: 'cors', targetAddressSpace: 'loopback', cache: 'no-store', signal: c.signal }); if (!r.ok || !r.body) throw 0;
+    const read = r.body.pipeThrough(new TextDecoderStream()).getReader(); let rest = '';
+    for (;;) {
+      const { value, done } = await read.read(); if (done) break; const lines = (rest + value).split('\n'); rest = lines.pop(); if (!lines.length || !T || feed !== c) continue;
+      for (const l of lines) T = { ...T, ...JSON.parse(l) }; heardAt = Date.now(); lost = 0; if (!showing) { showing = true; requestAnimationFrame(() => { showing = false; ticket(); }); }
+    }
+  } catch {} finally { if (feed === c) { feed = null; feedAt = Date.now() + (Date.now() - heardAt < 5000 ? 300 : 10000); } } // an older KEX-FTP Trader is asked again and again instead
+}
 async function connect() {
   if (self !== top) return tell('Open this site in its own tab to trade.', 'err');
-  tell('Connecting'); try { T = await local('/api/state'); cfg.trade = true; save('cfg', cfg); setup = false; lost = 0; tell(''); if (!here()) await usemarket(); } catch (e) { setup = true; tell(e.message, 'err'); } ticket();
+  tell('Connecting'); try { T = await local('/api/state'); cfg.trade = true; save('cfg', cfg); setup = false; lost = 0; tell(''); if (!here()) await usemarket(); feedAt = 0; follow(); } catch (e) { setup = true; tell(e.message, 'err'); } ticket();
 }
 async function order(path, body) {
   if (sending || !T) return; sending = true; tell('Sending'); ticket();
@@ -445,30 +471,37 @@ async function order(path, body) {
   catch (e) { tell(e.message, 'err'); } finally { sending = false; rowKey = ''; await sync2(); ticket(); }
 }
 const buy = d => here() && order('/api/buy', { slug: T.market.slug, side: d, total: total(), seen: quote(d), kind: 'market' });
+const held = d => here() ? T.held.find(h => h.slug === T.market.slug && h.side === d) : null;
+const exit = h => h && h.bid != null && order('/api/sell', { slug: h.slug, side: h.side, seen: h.bid, share: 1 }); // KEX-FTP Trader takes a resting take profit off first
 function ticket() {
+  if (T && sumMode !== T.mode) { sumMode = T.mode; $('amt').value = cfg.amt?.[sumMode] || ''; }
   const on = !!T, ok = here(), k = cur && cur.call, amt = total();
   $('tctl').hidden = $('tprow').hidden = !on; $('tlink').hidden = on; $('tlink').textContent = setup ? 'Close' : 'Set up trading'; $('setup').hidden = on || !setup;
   $('tmode').textContent = !on ? 'Market prices' : T.mode === 'real' ? 'Real money' : 'Practice money'; $('tmode').parentNode.className = 'acct' + (on && T.mode === 'real' ? ' real' : '');
-  $('tcash').textContent = !on ? '' : T.cash == null ? 'Loading your balance' : `$${T.cash.toFixed(2)} available`;
+  $('tcash').textContent = !on ? '' : T.cash == null ? 'Loading your balance' : `$${T.cash.toFixed(2)} available` + (T.speed?.link ? `, ${T.speed.link} ms to Polymarket` : '');
   for (const [d, box] of [['UP', 'au'], ['DOWN', 'ad']]) {
     const b = $('b' + d), p = on ? ok ? quote(d) : null : pub[d], word = d === 'UP' ? 'Up' : 'Down', called = k && (k.d > 0) === (d === 'UP');
     $('b' + d + 't').textContent = (on ? 'Buy ' : '') + word + (called ? ', called' : ''); $(box).textContent = p == null ? '–' : Math.round(p) + '¢';
     b.className = `buy ${d === 'UP' ? 'bu' : 'bd'}${on ? ' go' : ''}`; b.disabled = !on || !ok || p == null || !amt || sending || (T.mode === 'real' && !T.book.live);
     $('b' + d + 'p').textContent = !on || p == null ? '' : amt ? `$${amt} pays about $${(amt / paid(p / 100, T.market.rate)).toFixed(2)}` : 'Add an amount';
   }
+  for (const d of ['UP', 'DOWN']) { // quick exits: everything held on that side of this market
+    const h = held(d), x = $('s' + d), g = h && h.bid != null && h.entry != null ? (h.bid - h.entry) * h.size / 1e4 : null; x.hidden = !on;
+    x.disabled = !h || h.bid == null || sending || h.end <= now() || (T.mode === 'real' && !T.book?.live); $('s' + d + 'p').textContent = !h ? 'None held' : h.bid == null ? 'No buyers' : `${Math.round(h.bid)}¢` + (g == null ? '' : `, ${money(g)}`);
+  }
   if (!on) { $('pos').hidden = true; rowKey = ''; return; }
-  const s = T.settings, key = s.sizes.join(); if ($('chips').dataset.k !== key) { $('chips').dataset.k = key; $('chips').replaceChildren(...s.sizes.map(v => { const b = el('button', '+$' + v); b.addEventListener('click', () => { $('amt').value = String(+(total() + v).toFixed(2)); ticket(); }); return b; })); }
+  const s = T.settings, key = s.sizes.join(); if ($('chips').dataset.k !== key) { $('chips').dataset.k = key; $('chips').replaceChildren(...s.sizes.map(v => { const b = el('button', '+$' + v); b.addEventListener('click', () => { $('amt').value = String(+(total() + v).toFixed(2)); keep(); ticket(); }); return b; })); }
   if (document.activeElement !== $('tpv')) $('tpv').value = s.tp; $('tpon').checked = s.tp_on;
   const note = !ok ? (T.market && (T.asset !== cfg.coin.toUpperCase() || T.minutes !== cfg.win / 60) ? 'move' : '') : T.mode === 'real' && !T.book?.live ? 'Waiting for live prices from Polymarket.' : T.error || T.acct_error || (T.book && !T.book.live ? 'Practice prices refresh every few seconds. Connect your key in KEX-FTP Trader for the live order book.' : '');
   if (note === 'move' && !sending) { if ($('tmsg').textContent.indexOf('is on') < 0) { tell(`KEX-FTP Trader is on ${T.asset} ${T.minutes} min. `, 'err'); const b = el('button', 'Use this market', 'quiet'); b.addEventListener('click', () => { tell(''); usemarket(); }); $('tmsg').append(b); } }
   else if (note && !$('tmsg').textContent) tell(note); else if (!note && /^(Waiting for live|Practice prices|KEX-FTP Trader is on)/.test($('tmsg').textContent)) tell('');
-  const rk = JSON.stringify([T.held, T.held.map(h => h.end <= now()), sending]); if (rk === rowKey || pressing || document.activeElement?.matches('#pos input')) return; rowKey = rk; $('pos').hidden = !T.held.length;
+  const rk = JSON.stringify([T.held, T.held.map(h => h.end <= now()), sending, here() && T.market.slug]); if (rk === rowKey || pressing || document.activeElement?.matches('#pos input')) return; rowKey = rk; $('pos').hidden = !T.held.length;
   const focus = document.activeElement?.closest?.('#pos') ? document.activeElement.dataset.f : null;
   $('pos').replaceChildren(...T.held.map(position)); if (focus) $('pos').querySelector(`[data-f="${focus}"]`)?.focus();
 }
 function position(h) { // one position: what it's worth, Sell and take profit
   const n = h.size / 100, word = h.side === 'UP' ? 'Up' : 'Down', over = h.end <= now(), gain = h.bid != null && h.entry != null ? (h.bid - h.entry) * n / 100 : null, box = el('div', null, 'pos'), row = el('div', null, 'row'), off = over || sending;
-  const b = el('button', over ? 'Waiting for result' : h.bid == null ? 'No buyers' : `Sell at ${Math.round(h.bid)}¢`); b.disabled = off || h.bid == null; b.dataset.f = h.slug + 'sell'; b.addEventListener('click', () => order('/api/sell', { slug: h.slug, side: h.side, seen: h.bid, share: 1 }));
+  const b = el('button', over ? 'Waiting for result' : h.bid == null ? 'No buyers' : `Sell at ${Math.round(h.bid)}¢`); b.disabled = off || h.bid == null; b.dataset.f = h.slug + 'sell'; b.addEventListener('click', () => exit(h)); b.hidden = here() && h.slug === T.market.slug; // that one has its Sell button beside Buy
   row.append(el('b', `${+n.toFixed(2)} ${word}`), el('span', h.entry == null ? '' : `bought at ${h.entry.toFixed(1)}¢`, 'mute')); if (gain != null) row.append(el('b', money(gain), gain >= 0 ? 'u' : 'd')); row.append(b); box.append(row); if (over) return box;
   const exits = el('div', null, 'exits'); {
     const kind = 'tp', name = 'Take profit', at = h.tp.length ? Math.round(h.tp[0]) : null, k = h.slug + kind, e = el('div', null, 'ex'), l = el('label'), w = el('span'), i = el('input'), set = el('button', at == null ? 'Set' : 'Change'), del = el('button', 'Remove');
@@ -481,8 +514,8 @@ function position(h) { // one position: what it's worth, Sell and take profit
   box.append(exits); if (h.tp.length && h.tp_size < h.size) box.append(el('p', `The take profit covers ${+(h.tp_size / 100).toFixed(2)} of them.`, 'mute')); return box;
 }
 $('pos').addEventListener('pointerdown', () => { pressing = true; }); for (const e of ['pointerup', 'pointercancel']) addEventListener(e, () => setTimeout(() => { pressing = false; }, 0)); // so a price change can't swallow a click
-$('bUP').addEventListener('click', () => buy('UP')); $('bDOWN').addEventListener('click', () => buy('DOWN')); $('tcon').addEventListener('click', connect);
-$('tlink').addEventListener('click', () => { setup = !setup; tell(''); ticket(); }); $('amt').addEventListener('input', ticket); $('aclr').addEventListener('click', () => { $('amt').value = ''; ticket(); });
+$('bUP').addEventListener('click', () => buy('UP')); $('bDOWN').addEventListener('click', () => buy('DOWN')); for (const d of ['UP', 'DOWN']) $('s' + d).addEventListener('click', () => exit(held(d))); $('tcon').addEventListener('click', connect);
+$('tlink').addEventListener('click', () => { setup = !setup; tell(''); ticket(); }); $('amt').addEventListener('input', () => { keep(); ticket(); }); $('aclr').addEventListener('click', () => { $('amt').value = ''; keep(); ticket(); });
 $('tpon').addEventListener('change', e => local('/api/settings', { tp_on: e.target.checked }).then(sync2).catch(x => tell(x.message, 'err')));
 $('tpv').addEventListener('change', e => local('/api/settings', { tp: +e.target.value }).then(sync2).catch(x => tell(x.message, 'err')));
 
@@ -599,7 +632,7 @@ $('more').addEventListener('click', () => { all = !all; show(load(KEY(), {})); }
 
 const every = (ms, f) => { const go = async () => { try { await f(); } catch {} setTimeout(go, ms); }; go(); };
 const sync = async () => { const a = Date.now(), d = await get(BN + '/time'), b = Date.now(); skew = d.serverTime - (a + b) / 2; };
-(async () => { ui(); try { await sync(); } catch {} paint(); every(1000, liveSecs); every(3000, livePrices); every(2000, liveOthers); every(1000, livePoly); every(1000, stream); every(3000, liveBars); every(5000, livePast); every(3000, liveDeep); every(6000, liveLine); if (cfg.trade && self === top) connect(); every(700, async () => { if (T && !document.hidden) { await sync2(); ticket(); } }); every(600000, sync); setInterval(paint, 500); record(); })();
+(async () => { ui(); try { await sync(); } catch {} paint(); every(1000, liveSecs); every(1000, livePrices); every(2000, liveOthers); every(600, livePoly); every(1000, stream); every(3000, liveBars); every(5000, livePast); every(3000, liveDeep); every(6000, liveLine); if (cfg.trade && self === top) connect(); every(700, async () => { if (!T) return; follow(); if (!document.hidden && Date.now() - heardAt > 1700) { await sync2(); ticket(); } }); every(600000, sync); setInterval(paint, 500); record(); })();
 }
 </script>
 </body>
