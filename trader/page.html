@@ -1,0 +1,229 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KEX-FTP Trader</title>
+<style>
+:root{color-scheme:dark;--bg:#14181d;--card:#1c2229;--hi:#272f38;--line:#313a45;--ink:#eef1f4;--mute:#97a3b0;--up:#35b57c;--upink:#06180f;--down:#ec5f56;--downink:#210503;--blue:#4c9bf5;--gold:#f0b94a}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,"Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+h1,h2,h3,p{margin:0}h2{font-size:16px;font-weight:650}
+.num,td,output{font-variant-numeric:tabular-nums}.mute{color:var(--mute)}.up{color:var(--up)}.down{color:var(--down)}
+button,input,select{font:inherit;color:inherit}
+button{border:1px solid var(--line);background:transparent;border-radius:8px;padding:8px 13px;font-weight:600;cursor:pointer}
+button:hover:not(:disabled){background:var(--hi)}button:disabled{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+input{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 10px;width:100%}
+input[type=checkbox]{width:17px;height:17px;margin:0;accent-color:var(--blue)}
+header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;padding:11px 22px;border-bottom:1px solid var(--line)}
+h1{font-size:17px;font-weight:700}.tabs{display:flex;gap:2px}.tabs button{border:0;color:var(--mute);padding:7px 12px}.tabs button[aria-pressed=true]{color:var(--ink);background:var(--hi)}
+.right{margin-left:auto;display:flex;align-items:center;gap:14px;flex-wrap:wrap}.cash{text-align:right;line-height:1.2}.cash small{display:block;color:var(--mute);font-size:12px}.cash b{font-size:16px}
+#mode{border-radius:20px;padding:6px 14px;border-color:var(--gold);color:var(--gold)}.real #mode{background:var(--down);border-color:var(--down);color:var(--downink)}
+.real header{box-shadow:inset 0 3px 0 var(--down)}
+.bar{padding:9px 22px;font-size:14px;background:#33291a;color:#f6d796}.bar.bad{background:#3b1f20;color:#ffc3bd}
+main{max-width:1440px;margin:0 auto;padding:20px 22px 50px;display:grid;gap:22px;grid-template-columns:minmax(0,1fr) 340px;align-items:start}
+.left{display:grid;gap:22px;min-width:0}.left>*{min-width:0}
+.head{display:flex;flex-wrap:wrap;gap:10px 34px;align-items:flex-end}.head h2{font-size:21px;line-height:1.25}.head .when{color:var(--mute);font-size:14px}
+.fact small{display:block;color:var(--mute);font-size:12px}.fact b{font-size:20px;font-weight:650}#left{margin-left:auto;text-align:right}
+.tools{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin:16px 0 8px}.tools .tabs button{padding:5px 10px;font-size:14px}
+#read{font-size:13px;color:var(--mute);margin-left:auto;min-height:19px}
+canvas{display:block;width:100%;height:400px;touch-action:pan-y;cursor:crosshair}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.book{display:grid;grid-template-columns:1fr 1fr;gap:0 22px;margin-top:10px}.lv{display:grid;grid-template-columns:52px 1fr 1fr;padding:3px 8px;position:relative;font-size:14px;text-align:right}.lv>*{position:relative}.lv>span:first-child{text-align:left;font-weight:600}.lv i{position:absolute;inset:1px auto 1px 0;border-radius:3px;opacity:.16}.lv.h{color:var(--mute);font-size:12px;grid-template-columns:auto 1fr 1fr}
+.ticket{position:sticky;top:16px;display:grid;gap:14px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.go{border:0;border-radius:10px;padding:13px 8px;font-size:17px}.go b{display:block;font-size:26px;line-height:1.15}.go.UP{background:var(--up);color:var(--upink)}.go.DOWN{background:var(--down);color:var(--downink)}
+.go:hover:not(:disabled){filter:brightness(1.1)}.go.UP:hover:not(:disabled){background:var(--up)}.go.DOWN:hover:not(:disabled){background:var(--down)}.go:active:not(:disabled){transform:translateY(1px)}
+.pick .go{background:var(--hi);color:var(--ink)}.pick .go.UP[aria-pressed=true]{background:var(--up);color:var(--upink)}.pick .go.DOWN[aria-pressed=true]{background:var(--down);color:var(--downink)}
+.total{display:flex;align-items:center;justify-content:space-between;gap:10px}.total label{font-weight:600}.total div{display:flex;align-items:center;font-size:38px;font-weight:650;line-height:1}.total input{border:0;background:transparent;padding:0;text-align:right;width:1ch;font-weight:650;outline-offset:4px}
+.chips{display:grid;grid-template-columns:repeat(3,1fr) auto auto;gap:6px}.chips button{padding:9px 6px}.chips .s{border-color:var(--blue)}
+.line{display:flex;justify-content:space-between;align-items:center;gap:10px}.line label{display:flex;align-items:center;gap:8px}.line .n{width:74px;text-align:right;padding:6px 8px}.sep{border-top:1px solid var(--line);padding-top:12px}
+.sum{display:grid;gap:3px;font-size:14px}.sum div{display:flex;justify-content:space-between;gap:10px}.sum b{font-weight:600;text-align:right}.sum span{color:var(--mute)}
+#msg{min-height:22px;font-size:14px}.primary{background:var(--blue);border-color:var(--blue);color:#04152a;padding:12px}.primary:hover:not(:disabled){background:var(--blue);filter:brightness(1.1)}
+table{width:100%;border-collapse:collapse;font-size:14px}th{font-weight:500;color:var(--mute);font-size:12px}th,td{text-align:left;padding:9px 12px 9px 0;border-bottom:1px solid var(--line);white-space:nowrap}td button{padding:6px 11px}td .n{width:62px;padding:5px 7px;text-align:right}.scroll{overflow-x:auto}.empty{padding:18px 0;color:var(--mute)}
+.cell{display:flex;gap:6px;align-items:center}.sell{background:var(--ink);color:var(--bg);border-color:var(--ink)}.sell:hover:not(:disabled){background:#fff}
+dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:22px;width:min(460px,calc(100vw - 28px))}dialog::backdrop{background:#000a}dialog h2{font-size:19px;margin-bottom:10px}dialog form{display:grid;gap:12px}dialog label.f{display:grid;gap:4px;font-size:14px;color:var(--mute)}dialog ol{margin:0;padding-left:20px}dialog a{color:var(--blue)}.end{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}.err{color:var(--down);font-size:14px;min-height:20px}.danger{background:var(--down);border-color:var(--down);color:var(--downink)}.danger:hover:not(:disabled){background:var(--down);filter:brightness(1.1)}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+@media(max-width:980px){main{grid-template-columns:minmax(0,1fr)}.ticket{position:static;order:-1}.left{display:contents}.top{order:-2}canvas{height:300px}}
+@media(max-width:560px){header,main,.bar{padding-left:14px;padding-right:14px}.right{margin-left:0}#left{margin-left:0;text-align:left}.book{grid-template-columns:1fr;gap:12px}input:not(#amt){font-size:16px}#read{margin-left:0}}
+</style>
+<header><h1>KEX-FTP Trader</h1>
+<div class="tabs" id="assets" role="group" aria-label="Coin"></div>
+<div class="tabs" id="mins" role="group" aria-label="Market length"></div>
+<div class="right"><div class="cash num"><small id="cashl">Practice cash</small><b id="cash">–</b></div>
+<button id="mode"></button><button id="acct"></button><button id="gear">Settings</button></div></header>
+<div class="bar" id="bar" role="status" hidden></div>
+<main><div class="left">
+<section class="top"><div class="head"><div><h2 id="title">Loading…</h2><span class="when" id="when"></span></div>
+<div class="fact num"><small>Price to beat</small><b id="beat">–</b></div><div class="fact num"><small>Coinbase price</small><b id="spot">–</b></div>
+<div class="fact num" id="left"><small>Time left</small><b id="clock">–</b></div></div>
+<div class="tools"><div class="tabs" id="of" role="group" aria-label="Chart"></div><div class="tabs" id="size" role="group" aria-label="Candle size"></div><div id="read" class="num"></div></div>
+<canvas id="c" role="img" aria-label="Candlestick chart"></canvas></section>
+<section class="panel"><div class="line"><h2>Order book</h2><span class="mute" id="age"></span></div><div class="book num" id="book"></div></section>
+<section><div class="tabs" id="tabs" role="group" aria-label="Your account"></div><div class="scroll num" id="list"></div></section>
+</div>
+<aside class="panel ticket" id="ticket" aria-label="Trade">
+<div class="line"><div class="tabs" id="kind" role="group" aria-label="Order type"></div><label class="mute"><input type="checkbox" id="one"> One click</label></div>
+<div class="total num"><label for="amt">Total</label><div>$<input id="amt" inputmode="decimal" autocomplete="off" placeholder="0"></div></div>
+<div class="chips num" id="chips"></div>
+<div class="line" id="limrow" hidden><label for="lim">Limit price</label><span class="cell"><input class="n num" id="lim" type="number" min="1" max="99" step="1">¢</span></div>
+<div class="line sep"><label><input type="checkbox" id="tpon"> Take profit</label><span class="cell">+<input class="n num" id="tp" type="number" min="1" max="98" step="1" aria-label="Cents above your entry price">¢</span></div>
+<div class="two num" id="sides"><button class="go UP" id="UP">Buy Up<b>–</b></button><button class="go DOWN" id="DOWN">Buy Down<b>–</b></button></div>
+<button class="primary" id="trade" hidden></button>
+<p id="msg" role="status"></p>
+<div class="sum num sep" id="sum"></div></aside></main>
+
+<dialog id="dkey"><form method="dialog"><h2>Connect Polymarket US</h2>
+<div id="keyin"><ol><li>Sign in at <a href="https://polymarket.us/developer" target="_blank" rel="noopener">polymarket.us/developer</a> the same way you sign in to the app.</li><li>Create a key. The secret is shown only once.</li><li>Paste both parts here.</li></ol></div>
+<label class="f">Key ID<input id="kid" autocomplete="off" spellcheck="false"></label>
+<label class="f">Secret Key<input id="ksec" type="password" autocomplete="off" spellcheck="false"></label>
+<label class="cell"><input type="checkbox" id="krem"> Remember on this computer</label>
+<p class="mute" style="font-size:14px">The key goes only to Polymarket US. If remembered, it is saved in a file in your user folder, so only do that on your own computer. Anyone with this key can trade your account. Never paste it into a chat.</p>
+<p class="err" id="kerr" role="alert"></p><div class="end"><button type="button" id="kforget">Disconnect and forget</button><button value="x">Close</button><button type="button" class="primary" id="kgo">Connect</button></div></form></dialog>
+
+<dialog id="dreal"><form method="dialog"><h2>Trade with real money?</h2>
+<p id="rtext"></p><p class="mute" style="font-size:14px">Real money turns off when you close the app or press the red button.</p>
+<p class="err" id="rerr" role="alert"></p><div class="end"><button value="x">Stay in practice</button><button type="button" class="danger" id="rgo">Turn on real money</button></div></form></dialog>
+
+<dialog id="dset"><form method="dialog"><h2>Settings</h2>
+<label class="f">Three size buttons ($)<span class="three"><input id="z0" type="number" min="0.01" step="any" aria-label="First size"><input id="z1" type="number" min="0.01" step="any" aria-label="Second size"><input id="z2" type="number" min="0.01" step="any" aria-label="Third size"></span></label>
+<label class="f">Largest single buy ($)<input id="smax" type="number" min="1" step="any"></label>
+<label class="f">Most the price may move against you on a click (¢)<input id="sslip" type="number" min="0" max="10" step="1"></label>
+<label class="cell"><input type="checkbox" id="skeep"> Keep the total after a trade</label>
+<label class="cell"><input type="checkbox" id="ssite"> Let my KEX-FTP signals website send trades</label>
+<label class="f">Most the website may spend on buys in a day ($)<input id="sday" type="number" min="1" step="any"></label>
+<p class="mute" style="font-size:14px">The website can buy and sell inside the limits above. It never sees your key and can't turn on real money.</p>
+<p class="err" id="serr" role="alert"></p><div class="end"><button value="x">Cancel</button><button type="button" class="primary" id="sgo">Save</button></div></form></dialog>
+<script>
+"use strict";
+const $=id=>document.getElementById(id),el=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k);return e};
+const usd=(v,d=2)=>v==null?"–":(v<0?"−$":"$")+Math.abs(v).toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});
+const word=s=>s=="UP"?"Up":"Down",amt=q=>String(+(q/100).toFixed(2)),ct=c=>c==null?"–":+c.toFixed(1)+"¢";
+const pd=()=>S&&({XRP:4,SOL:3})[S.asset]||2;
+let S=null,skew=0,of="COIN",size=60,kind="market",tab="held",side="UP",bars=[],barKey="",sending=false,span=70,hover=null,limits={UP:"",DOWN:""},rowsKey="",limTouched=false;
+const local={get now(){return Date.now()/1000+skew}};
+
+async function post(path,body){let r;try{r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)})}catch{throw Error("KEX-FTP Trader isn't running. Start it again on your computer.")}
+ const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||"That didn't work.");return d}
+function say(t,c=""){$("msg").textContent=t;$("msg").className=c}
+function group(id,list,get,set){const b=$(id);b.replaceChildren(...list.map(([v,t])=>{const e=el("button",{type:"button",textContent:t});e.onclick=()=>set(v);e.dataset.v=v;return e}));b.sync=()=>{for(const e of b.children)e.setAttribute("aria-pressed",e.dataset.v==String(get()))};b.sync()}
+
+group("assets",["BTC","ETH","SOL","XRP"].map(a=>[a,a]),()=>S&&S.asset,a=>pick(a,S.minutes));
+group("mins",[[5,"5 min"],[15,"15 min"]],()=>S&&S.minutes,m=>pick(S.asset,m));
+group("kind",[["market","Market"],["limit","Limit"]],()=>kind,k=>{kind=k;$("kind").sync();draw()});
+group("tabs",[["held","Positions"],["orders","Open orders"],["history","History"]],()=>tab,t=>{tab=t;rowsKey="";$("tabs").sync();lists()});
+function charts(){group("of",[["COIN",S?S.asset+" price":"Price"],["UP","Up odds"],["DOWN","Down odds"]],()=>of,v=>{of=v;size=of=="COIN"?60:5;sizes();$("of").sync();load()});sizes()}
+function sizes(){group("size",[[5,"5s"],[15,"15s"],[60,"1m"],...(of=="COIN"?[[300,"5m"],[900,"15m"]]:[])],()=>size,v=>{size=v;$("size").sync();load()})}
+charts();
+async function pick(asset,minutes){try{await post("/api/pick",{asset,minutes});limTouched=false;$("lim").value="";await tick();charts();load()}catch(e){say(e.message,"down")}}
+
+// ---- the ticket
+const total=()=>{const v=Number($("amt").value.replace(/[$,\s]/g,""));return isFinite(v)&&v>0?Math.round(v*100)/100:0};
+const setTotal=v=>{$("amt").value=v?String(+v.toFixed(2)):"";draw()};
+$("amt").oninput=()=>draw();
+function book(s){const b=S&&S.book;if(!b)return{ask:null,bid:null};const a=b.offers[0],d=b.bids[0];return s=="UP"?{ask:a?a[0]:null,bid:d?d[0]:null}:{ask:d?100-d[0]:null,bid:a?100-a[0]:null}}
+function chips(){const s=S.settings.sizes,k=s.join();if($("chips").k==k)return;$("chips").k=k;
+ $("chips").replaceChildren(...s.map(v=>el("button",{type:"button",className:"s",textContent:"+$"+v,onclick:()=>setTotal(total()+v)})),
+ el("button",{type:"button",textContent:"Max",onclick:()=>setTotal(Math.floor(Math.min(S.cash||0,S.settings.max_order)*100)/100)}),el("button",{type:"button",textContent:"Clear",onclick:()=>setTotal(0)}))}
+const id=()=>crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random();
+async function order(path,body,btn){if(sending)return;sending=true;say("Sending…");draw();
+ try{const r=await post(path,{click:id(),mode:S.mode,...body});say([r.text,r.warn].filter(Boolean).join(" "),r.warn?"down":"up");return r}
+ catch(e){say(e.message,"down")}finally{sending=false;rowsKey="";await tick()}}
+async function buy(s){if(!S||!S.market)return;const r=await order("/api/buy",{slug:S.market.slug,side:s,total:total(),seen:book(s).ask,kind,limit:Number($("lim").value)});
+ if(r&&!S.settings.keep_total)setTotal(0)}
+for(const s of["UP","DOWN"])$(s).onclick=()=>{if(S.settings.one_click)buy(s);else{side=s;draw()}};
+$("trade").onclick=()=>buy(side);
+$("lim").oninput=()=>{limTouched=true;draw()};
+const save=async d=>{try{await post("/api/settings",d);await tick()}catch(e){say(e.message,"down")}};
+$("one").onchange=e=>save({one_click:e.target.checked});$("tpon").onchange=e=>save({tp_on:e.target.checked});
+$("tp").onchange=e=>save({tp:Number(e.target.value)});
+
+function estimate(s){const t=total(),b=book(s),p=kind=="limit"?Number($("lim").value):b.ask;if(!p||!t||!S.market)return null;
+ const f=S.market.rate,each=c=>c/100+f*c/100*(1-c/100),q=t/each(kind=="limit"?p:Math.min(99,p+S.settings.slip)),cost=q*each(p);const tp=S.settings.tp_on?Math.min(99,p+S.settings.tp):null;return{p,q,win:q-cost,tp,tpgain:tp?q*tp/100-cost:null}}
+function draw(){if(!S)return;$("amt").style.width=Math.max(1,Math.min(8,$("amt").value.length||1))+.3+"ch";const s=S.settings,m=S.market,real=S.mode=="real";document.body.className=real?"real":"";
+ $("cashl").textContent=real?"Real cash":"Practice cash";$("cash").textContent=usd(S.cash);
+ $("mode").textContent=real?"Real money: on":"Practice";$("mode").title=real?"Go back to practice":"Turn on real money";$("acct").textContent=S.key?"Key …"+S.key:"Connect account";
+ $("assets").sync();$("mins").sync();chips();
+ for(const[i,v]of[["one",s.one_click],["tpon",s.tp_on]])$(i).checked=v;if(document.activeElement!=$("tp"))$("tp").value=s.tp;
+ const left=m?Math.max(0,m.end-local.now):0;
+ $("title").textContent=m?`${m.asset} Up or Down`:"Loading…";
+ if(m){const h=t=>new Date(t*1000).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});$("when").textContent=`${h(m.start)} to ${h(m.end)} · ${m.minutes} minutes`}
+ $("beat").textContent=m&&m.beat?usd(m.beat,pd()):"–";$("spot").textContent=S.spot?usd(S.spot,pd()):"–";$("spot").className=m&&m.beat&&S.spot?(S.spot>=m.beat?"up":"down"):"";
+ $("clock").textContent=m?`${Math.floor(left/60)}:${String(Math.floor(left%60)).padStart(2,"0")}`:"–";$("clock").className=m&&left<30?"down":"";
+ const b=S.book,ok=m&&b&&b.open&&left>0&&(!real||b.live);
+ $("limrow").hidden=kind!="limit";if(kind=="limit"&&!limTouched&&book(side).bid)$("lim").value=book(side).bid;
+ $("sides").className="two num"+(s.one_click?"":" pick");
+ for(const d of["UP","DOWN"]){const e=$(d),p=kind=="limit"&&s.one_click?Number($("lim").value)||null:book(d).ask;e.firstChild.data=(s.one_click?"Buy ":"")+word(d);e.lastChild.textContent=p?p+"¢":"–";
+  e.disabled=s.one_click&&(!ok||sending||!total()||!p);e.setAttribute("aria-pressed",!s.one_click&&side==d)}
+ const t=$("trade");t.hidden=s.one_click;t.textContent=`Buy ${word(side)}${total()?" for up to "+usd(total()):""}`;t.disabled=!ok||sending||!total();
+ const rows=[];const e1=estimate("UP"),e2=estimate("DOWN");const show=s.one_click?[["UP",e1],["DOWN",e2]]:[[side,side=="UP"?e1:e2]];
+ for(const[d,e]of show)if(e){rows.push(el("div",{},el("span",{textContent:`${word(d)}: about ${e.q.toFixed(1)} contracts`}),el("b",{textContent:`${usd(e.win)} if it wins`})));
+  if(e.tp)rows.push(el("div",{},el("span",{textContent:`Take profit at ${ct(e.tp)}`}),el("b",{textContent:usd(e.tpgain)+" profit"})))}
+ $("sum").replaceChildren(...rows,el("div",{className:"mute",textContent:total()?"Your total is the most you spend, fee included.":"Click the sizes to add to your total."}));
+ const bar=$("bar");let text="",bad=false;
+ if(S.error)[text,bad]=[S.error,true];else if(S.unsure)[text,bad]=["Checking what happened to your last order. Buying is paused.",true];
+ else if(S.acct_error)[text,bad]=[S.acct_error,true];else if(real&&b&&!b.live)[text,bad]=[S.stream_error||"Waiting for live prices. Orders are paused.",true];
+ else if(m&&!b)text=S.key?"Waiting for prices.":"Prices for this market aren't out yet. That can take a minute without your account connected.";
+ else if(b&&!b.live)text=S.key?(S.stream_error||"Connecting to live prices."):"Without your account connected, prices refresh every few seconds and sizes are unknown. Connect it for the live order book.";
+ bar.hidden=!text;bar.textContent=text;bar.className="bar"+(bad?" bad":"");
+ $("age").textContent=!b?"":b.live?"Live":b.age==null?"Delayed":`${Math.round(b.age)} seconds old`;
+ ladder();lists();chart()}
+
+function ladder(){const b=S.book;if(!b)return $("book").replaceChildren();const down=of=="DOWN",f=r=>r.map(([p,q])=>[100-p,q]);const asks=(down?f(b.bids):b.offers),bids=(down?f(b.offers):b.bids);
+ const top=Math.max(1,...asks.map(x=>x[1]),...bids.map(x=>x[1]));
+ const col=(r,name,c)=>el("div",{},el("div",{className:"lv h"},el("span",{textContent:name}),el("span",{textContent:"Contracts"}),el("span",{textContent:"Value"})),...r.map(([p,q])=>{const i=el("i");i.style.cssText=`width:${q/top*100}%;background:var(--${c})`;return el("div",{className:"lv"},el("span",{className:c,textContent:p+"¢"}),el("span",{textContent:Math.round(q/100).toLocaleString()}),el("span",{textContent:usd(q*p/1e4,0)}),i)}));
+ $("book").replaceChildren(col(bids,`Buyers of ${down?"Down":"Up"}`,"up"),col(asks,`Sellers of ${down?"Down":"Up"}`,"down"))}
+
+const nameOf=slug=>{const f=/([a-z]+)-updown-(\d+)m-(\d{4}-\d\d-\d\d)-(\d\d)(\d\d)z$/.exec(slug||"");return f?`${f[1].toUpperCase()} ${f[2]} min, ${new Date(`${f[3]}T${f[4]}:${f[5]}:00Z`).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})}`:slug||""};
+function table(heads,rows){return el("table",{},el("thead",{},el("tr",{},...heads.map(h=>el("th",{textContent:h})))),el("tbody",{},...rows.map(r=>el("tr",{},...r.map(c=>el("td",{},c))))))}
+const pill=s=>el("b",{className:s=="UP"?"up":"down",textContent:word(s)});
+function lists(){const box=$("list");
+ for(const e of $("tabs").children){const n={held:S.held.length,orders:S.orders.length}[e.dataset.v],base={held:"Positions",orders:"Open orders",history:"History"}[e.dataset.v];e.textContent=n?`${base} (${n})`:base}
+ if(box.contains(document.activeElement)&&document.activeElement.tagName=="INPUT")return;
+ const key=JSON.stringify([tab,sending,tab=="held"?[S.held,S.held.map(h=>h.end<local.now)]:tab=="orders"?S.orders:S.history]);if(key==rowsKey)return;rowsKey=key;let t;
+ if(tab=="held")t=S.held.length&&table(["Market","Side","Contracts","Entry","Price now","Profit","Take profit",""],S.held.map(h=>{const over=h.end<=local.now,g=h.bid!=null&&h.entry!=null?(h.bid-h.entry)*h.size/1e4:null;
+  const inp=el("input",{className:"n",type:"number",min:1,max:99,value:h.tp[0]??"",placeholder:"none"});inp.setAttribute("aria-label","Take profit price in cents");const partial=h.tp.length&&h.tp_size<h.size;
+  const set=el("button",{textContent:"Set",disabled:over||sending,onclick:()=>{const v=Number(inp.value);inp.blur();order("/api/tp",{slug:h.slug,side:h.side,price:inp.value?v:null})}});
+  const off=el("button",{textContent:"Remove",hidden:!h.tp.length,disabled:over||sending,onclick:()=>order("/api/tp",{slug:h.slug,side:h.side,price:null})});
+  const sell=n=>()=>order("/api/sell",{slug:h.slug,side:h.side,seen:h.bid,share:n});
+  return[nameOf(h.slug),pill(h.side),amt(h.size),ct(h.entry),ct(h.bid),g==null?"–":el("b",{className:g<0?"down":"up",textContent:usd(g)}),
+   over?"":el("span",{className:"cell"},inp,"¢",set,off,...(h.tp.length>1?[el("span",{className:"mute",textContent:`also ${h.tp.slice(1).map(ct).join(", ")}`})]:[]),...(partial?[el("span",{className:"mute",textContent:`covers ${amt(h.tp_size)}`})]:[])),
+   over?el("span",{className:"mute",textContent:"Waiting for the result"}):el("span",{className:"cell"},el("button",{className:"sell",textContent:"Sell all",disabled:sending||h.bid==null,onclick:sell(1)}),el("button",{textContent:"Sell half",disabled:sending||h.bid==null,onclick:sell(.5)}))]}));
+ if(tab=="orders")t=S.orders.length&&table(["Market","Order","Price","Filled",""],S.orders.map(o=>[nameOf(o.slug),el("span",{},(o.action=="BUY"?"Buy ":"Sell "),pill(o.side)),ct(o.price),`${amt(o.filled)} of ${amt(o.size)}`,el("button",{textContent:"Cancel",disabled:sending,onclick:()=>order("/api/cancel",{id:o.id})})]));
+ if(tab=="history")t=S.history.length&&table(["Time","What","Market","Side","Contracts","Price","Profit before fees"],S.history.map(h=>[new Date(h.t*1000).toLocaleTimeString([],{hour:"numeric",minute:"2-digit",second:"2-digit"}),h.what,h.slug?nameOf(h.slug):"",h.side?pill(h.side):"",h.size?amt(h.size):"",h.price==null?"":ct(h.price),h.gain==null?"":el("b",{className:h.gain<0?"down":"up",textContent:usd(h.gain)})]));
+ box.replaceChildren(t||el("p",{className:"empty",textContent:{held:"No open positions.",orders:"No open orders.",history:"Orders you place here will show up here."}[tab]}))}
+
+// ---- candles
+async function load(){const k=of+size+(S?S.asset+(of=="COIN"?"":S.market?.slug):"");try{const r=await fetch(`/api/candles?of=${of}&size=${size}`);if(!r.ok)return;const d=await r.json();if(k!=of+size+(S?S.asset+(of=="COIN"?"":S.market?.slug):""))return;bars=d;chart()}catch{}}
+const cv=$("c"),g=cv.getContext("2d");
+function chart(){const r=cv.getBoundingClientRect(),dpr=devicePixelRatio||1,W=r.width,H=r.height;if(!W)return;if(cv.width!=Math.round(W*dpr)||cv.height!=Math.round(H*dpr)){cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr)}
+ g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);g.font="12px system-ui,sans-serif";const css=getComputedStyle(document.documentElement),C=n=>css.getPropertyValue("--"+n).trim();
+ const R=78,B=24,w=W-R,h=H-B,odds=of!="COIN",v=bars.slice(-Math.min(span,Math.max(10,Math.floor(w/3))));g.fillStyle=C("mute");
+ if(!v.length){g.textAlign="center";g.fillText(S&&!S.error?"Waiting for prices…":"No prices yet.",w/2,h/2);$("read").textContent="";return}
+ const marks=[];if(S&&S.market){if(!odds&&S.market.beat)marks.push([S.market.beat,"To beat",C("gold")]);if(odds)for(const p of S.held)if(p.slug==S.market.slug&&p.side==of){if(p.entry)marks.push([p.entry,"Entry",C("blue")]);for(const t of p.tp)marks.push([t,"TP",C("up")])}}
+ let lo=Math.min(...v.map(b=>b[3])),hi=Math.max(...v.map(b=>b[2])),d=hi-lo||hi*1e-4||1;for(const[p]of marks)if(odds||(p>lo-d*1.5&&p<hi+d*1.5)){lo=Math.min(lo,p);hi=Math.max(hi,p)}
+ d=(hi-lo||d)*.08;lo-=d;hi+=d;if(odds){lo=Math.max(0,Math.min(lo,hi-6));hi=Math.min(100,Math.max(hi,lo+6))}
+ const y=p=>(hi-p)/(hi-lo)*(h-8)+4,n=Math.max(v.length,Math.min(span,30)),step=w/n,x=i=>(i+n-v.length+.5)*step,fmt=p=>odds?+p.toFixed(1)+"¢":p.toLocaleString("en-US",{minimumFractionDigits:pd(),maximumFractionDigits:pd()});
+ const raw=(hi-lo)/5,mag=10**Math.floor(Math.log10(raw)),inc=[1,2,5,10].map(k=>k*mag).find(k=>k>=raw);g.textAlign="left";g.lineWidth=1;
+ for(let p=Math.ceil(lo/inc)*inc;p<=hi;p+=inc){g.strokeStyle=C("hi");g.beginPath();g.moveTo(0,Math.round(y(p))+.5);g.lineTo(w,Math.round(y(p))+.5);g.stroke();g.fillStyle=C("mute");g.fillText(fmt(p),w+8,y(p)+4)}
+ g.textAlign="center";const every=Math.ceil(90/step);for(let i=v.length-1-Math.floor(every/2);i>=0;i-=every)g.fillText(new Date(v[i][0]*1000).toLocaleTimeString([],{hour:"numeric",minute:"2-digit",...(size<60?{second:"2-digit"}:{})}),Math.max(34,x(i)),H-7);
+ const bw=Math.max(1,Math.min(14,step*.68));v.forEach((b,i)=>{const[,o,a,l,c]=b,up=c>=o;g.strokeStyle=g.fillStyle=C(up?"up":"down");const X=Math.round(x(i))+.5;g.beginPath();g.moveTo(X,y(a));g.lineTo(X,y(l));g.stroke();const t=y(Math.max(o,c));g.fillRect(X-bw/2,t,bw,Math.max(1.5,y(Math.min(o,c))-t))});
+ const tag=(p,t,c,dash)=>{if(p<lo||p>hi)return;const Y=y(p);g.strokeStyle=c;g.setLineDash(dash);g.beginPath();g.moveTo(0,Y);g.lineTo(w,Y);g.stroke();g.setLineDash([]);g.fillStyle=c;g.fillRect(w,Y-9,R,18);g.fillStyle="#0b0f13";g.textAlign="left";g.fillText(fmt(p),w+6,Y+4);if(t){g.fillStyle=c;g.fillText(t,6,Y-5)}};
+ const last=v.at(-1);tag(last[4],"",C(last[4]>=last[1]?"up":"down"),[2,3]);for(const[p,t,c]of marks)tag(p,t,c,[6,4]);
+ let b=last;if(hover){const i=Math.max(0,Math.min(v.length-1,Math.floor(hover.x/step)-(n-v.length)));b=v[i];g.strokeStyle=C("mute");g.beginPath();g.moveTo(Math.round(x(i))+.5,0);g.lineTo(Math.round(x(i))+.5,h);g.moveTo(0,hover.y);g.lineTo(w,hover.y);g.stroke();if(hover.y<h){g.fillStyle=C("ink");g.fillRect(w,hover.y-9,R,18);g.fillStyle="#0b0f13";g.textAlign="left";g.fillText(fmt(hi-(hover.y-4)/(h-8)*(hi-lo)),w+6,hover.y+4)}}
+ $("read").textContent=`Open ${fmt(b[1])}  High ${fmt(b[2])}  Low ${fmt(b[3])}  Close ${fmt(b[4])}`}
+cv.onpointermove=e=>{const r=cv.getBoundingClientRect();hover={x:e.clientX-r.left,y:e.clientY-r.top};chart()};cv.onpointerleave=()=>{hover=null;chart()};
+cv.addEventListener("wheel",e=>{e.preventDefault();span=Math.round(Math.max(15,Math.min(300,span*(e.deltaY>0?1.12:.89))));chart()},{passive:false});addEventListener("resize",()=>chart());
+
+// ---- account, real money, settings
+$("acct").onclick=()=>{$("kerr").textContent="";$("kid").value=$("ksec").value="";$("kforget").hidden=!S.key&&!S.saved;$("dkey").showModal()};
+$("kgo").onclick=async()=>{const b=$("kgo");b.disabled=true;$("kerr").textContent="";try{await post("/api/key",{key_id:$("kid").value,secret:$("ksec").value,remember:$("krem").checked});$("kid").value=$("ksec").value="";$("dkey").close();say("Connected. You are still in practice.","up");await tick()}catch(e){$("kerr").textContent=e.message}b.disabled=false};
+$("kforget").onclick=async()=>{try{await post("/api/forget",{});$("dkey").close();await tick()}catch(e){$("kerr").textContent=e.message}};
+$("mode").onclick=async()=>{if(S.mode=="real"){try{await post("/api/mode",{mode:"practice"});rowsKey="";await tick()}catch(e){say(e.message,"down")}return}
+ if(!S.key)return $("acct").onclick();const s=S.settings;$("rerr").textContent="";$("rtext").textContent=(s.one_click?`One click is on, so each press of Buy Up or Buy Down sends a real order straight away, up to ${usd(s.max_order)}. There is no second question.`:`The Buy button will send real orders, up to ${usd(s.max_order)} each.`)+(s.tp_on?` A take profit is placed ${s.tp}¢ above each entry.`:" Take profit is off.");$("dreal").showModal()};
+$("rgo").onclick=async()=>{try{await post("/api/mode",{mode:"real",agree:true});$("dreal").close();setTotal(0);rowsKey="";say("Real money is on. Start with your smallest size.","down");await tick()}catch(e){$("rerr").textContent=e.message}};
+$("gear").onclick=()=>{const s=S.settings;s.sizes.forEach((v,i)=>$("z"+i).value=v);$("smax").value=s.max_order;$("sslip").value=s.slip;$("skeep").checked=s.keep_total;$("ssite").checked=s.site;$("sday").value=s.site_day;$("serr").textContent="";$("dset").showModal()};
+$("sgo").onclick=async()=>{try{await post("/api/settings",{sizes:[0,1,2].map(i=>$("z"+i).value),max_order:$("smax").value,slip:$("sslip").value,keep_total:$("skeep").checked,site:$("ssite").checked,site_day:$("sday").value});$("dset").close();await tick()}catch(e){$("serr").textContent=e.message}};
+for(const[d,b]of[["dkey","kgo"],["dset","sgo"]])$(d).addEventListener("keydown",e=>{if(e.key=="Enter"&&e.target.tagName=="INPUT"){e.preventDefault();$(b).click()}});
+
+let last="";async function tick(){try{const r=await fetch("/api/state");S=await r.json();skew=S.now-Date.now()/1000;const k=S.asset+S.market?.slug;if(k!=last){last=k;limTouched=false;charts();load()}draw()}
+ catch(e){if(e instanceof TypeError){$("bar").hidden=false;$("bar").className="bar bad";$("bar").textContent="KEX-FTP Trader isn't running. Start it again on your computer.";for(const s of["UP","DOWN","trade"])$(s).disabled=true}else throw e}}
+(async function loop(){await tick();setTimeout(loop,300)})();setInterval(load,1000);
+</script></html>

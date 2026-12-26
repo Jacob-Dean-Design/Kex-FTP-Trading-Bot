@@ -36,7 +36,7 @@ button,input,select{font:inherit;color:inherit}
 #call.up .mute,#call.down .mute{color:#ffffffe0}#call.up #prog,#call.down #prog{background:#ffffff38}#call.up #prog i,#call.down #prog i{background:#fff}
 .top{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:end}
 .top b{display:block;font-size:clamp(24px,3.2vw,32px);font-weight:600;letter-spacing:-.03em;line-height:1.2}
-.top>div:nth-child(3){margin-inline-end:auto}
+.top>div:nth-child(4){margin-inline-end:auto}
 .u{color:var(--upt)}.d{color:var(--downt)}
 #state{font-size:14px;color:var(--mute);display:flex;align-items:center;gap:7px}#state::before{content:"";width:8px;height:8px;border-radius:9px;background:var(--up)}
 #state.bad{color:var(--downt)}#state.bad::before{background:var(--down)}#state.wait::before{background:var(--mute)}
@@ -45,15 +45,27 @@ button,input,select{font:inherit;color:inherit}
 .tf{width:max-content;max-width:100%;background:var(--bg);margin-top:16px;padding:3px;border-radius:12px}.tf button{min-height:36px;min-width:48px;padding:0 12px;font-size:14px;border-radius:9px}
 .key{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:10px;font-size:14px;color:var(--mute)}
 .key span{display:flex;align-items:center;gap:7px}.key svg{flex:none}
-.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
-.three .card{padding:18px clamp(14px,2.2vw,24px)}
-.three b{display:block;font-size:clamp(26px,4vw,38px);font-weight:600;letter-spacing:-.035em;line-height:1.2}
+.quiet,.solid{border:0;background:var(--bg);border-radius:12px;min-height:44px;padding:0 16px;font-weight:500;cursor:pointer}.solid{background:var(--ink);color:var(--card)}
+.acct{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline}.acct b{font-weight:600;font-size:19px;letter-spacing:-.02em}.acct.real b::before{content:"";display:inline-block;width:9px;height:9px;border-radius:9px;background:var(--down);margin-right:8px;vertical-align:2px}
+.buys{display:grid;grid-template-columns:1fr 1fr .8fr;gap:12px;margin-top:18px}
+.buy,.fairbox{border:0;border-radius:16px;padding:14px 18px;text-align:left;display:flex;flex-direction:column;background:var(--bg);min-height:112px}
+.buy b,.fairbox b{font-size:clamp(28px,4.2vw,40px);font-weight:600;letter-spacing:-.035em;line-height:1.15}.buy span{font-weight:500}.buy small{font-size:14px;min-height:21px}
+.buy:disabled{color:var(--ink)}.buy:disabled small{color:var(--mute)}
+.buy.go{cursor:pointer;color:#fff}.buy.go.bu{background:#08745a}.buy.go.bd{background:#c2233c}.buy.go:hover{filter:brightness(1.1)}.buy.go:active{transform:scale(.985)}.buy.go:disabled{opacity:.45;color:#fff;cursor:default}.buy.go:disabled small{color:#fff}
+.chips{display:flex;gap:6px}.chips button{border:0;background:var(--bg);border-radius:12px;min-height:44px;padding:0 14px;font-weight:500;cursor:pointer}
+#amt{width:70px}
+.tp{display:flex;align-items:center;gap:10px;margin-top:14px;color:var(--mute)}.tp label{display:flex;align-items:center;gap:7px;min-height:44px}.tp input[type=checkbox]{width:20px;height:20px;accent-color:var(--ink)}.tp input[type=number]{width:58px;border:0;border-radius:10px;background:var(--bg);color:var(--ink);min-height:40px;padding:0 8px;font-size:16px}
+#tmsg:not(:empty){margin-top:12px}#tmsg.good{color:var(--upt)}#tmsg.err{color:var(--downt)}
+#setup ol{margin:14px 0;padding-left:22px;max-width:70ch}#setup li{padding:3px 0}#setup a{color:var(--poly);font-weight:500}#setup b{font-weight:600}
+#pos button{border:0;background:var(--bg);border-radius:10px;min-height:44px;padding:0 16px;font-weight:500;cursor:pointer}#pos td{vertical-align:middle}
+[hidden]{display:none!important}
 .head{display:flex;flex-wrap:wrap;gap:14px 24px;justify-content:space-between;align-items:center}
 .ctl{display:flex;flex-wrap:wrap;gap:8px}
 .ctl select,.ctl label{background:var(--bg);border:0;border-radius:12px;min-height:44px;padding:0 12px;font-size:16px}
 .ctl label{display:flex;align-items:center;gap:4px;color:var(--mute)}.ctl input{width:58px;border:0;background:none;font-size:16px;color:var(--ink);min-height:44px}
 .ctl option{background:var(--card)}
-#sum{font-size:clamp(22px,3.2vw,30px);font-weight:600;letter-spacing:-.03em;line-height:1.25;margin:22px 0 4px;text-wrap:balance}
+#sum{margin:20px 0 4px}
+.duo{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:20px}.duo>div{display:flex;flex-direction:column;justify-content:space-between}.duo b{font-size:clamp(24px,4vw,38px);font-weight:600;letter-spacing:-.035em;line-height:1.2}
 .bar{position:relative;height:10px;border-radius:9px;background:var(--rule);margin:18px 0 8px}
 .bar i{position:absolute;inset:0 auto 0 0;background:var(--ink);border-radius:9px}
 .bar em{position:absolute;top:-5px;bottom:-5px;width:4px;border-radius:4px;background:var(--poly);outline:2px solid var(--card)}
@@ -68,7 +80,7 @@ summary::-webkit-details-marker{display:none}summary::after{content:"+";font-siz
 .rules ul{list-style:none;margin:8px 0 0;padding:0}.rules li{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:4px;padding:9px 0;border-top:1px solid var(--rule);color:var(--mute)}.rules li.ok{color:var(--ink)}.rules li b{font-weight:600}
 .cols{font-size:15px}
 footer{color:var(--mute);font-size:14px;padding:6px 4px;max-width:78ch}
-@media(max-width:640px){.three{gap:10px}.rules,.cols{grid-template-columns:minmax(0,1fr)}header h1{flex-basis:calc(100% - 60px)}header #snd{order:-1}header h1{order:-2}.seg button{padding:0 13px}#call{grid-template-columns:minmax(0,1fr)}#left{text-align:left;grid-row:1}.top{gap:8px 20px}#state{flex-basis:100%}td{font-size:15px}}
+@media(max-width:640px){.top{display:grid;grid-template-columns:1fr 1fr}.top #state{grid-column:1/-1}.buys{grid-template-columns:1fr 1fr;gap:10px}.fairbox{grid-column:1/-1;min-height:0;flex-direction:row;justify-content:space-between;align-items:center}.fairbox b{font-size:24px}.buy{padding:14px}.rules,.cols{grid-template-columns:minmax(0,1fr)}header h1{flex-basis:calc(100% - 60px)}header #snd{order:-1}header h1{order:-2}.seg button{padding:0 13px}#call{grid-template-columns:minmax(0,1fr)}#left{text-align:left;grid-row:1}.top{gap:8px 20px}#state{flex-basis:100%}td{font-size:15px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -93,9 +105,11 @@ footer{color:var(--mute);font-size:14px;padding:6px 4px;max-width:78ch}
     <div><span class="mute">Polymarket price</span><b id="now">–</b></div>
     <div><span class="mute">Target</span><b id="line">–</b></div>
     <div><span class="mute" id="leadl">Difference</span><b id="lead">–</b></div>
+    <div><span class="mute" id="gapl">Coinbase gap</span><b id="gap">–</b></div>
     <span id="state" class="wait">Connecting</span>
   </div>
   <div class="seg tf" id="tfs" role="group" aria-label="Candle size"><button data-t="60">1m</button><button data-t="300">5m</button><button data-t="900">15m</button><button data-t="3600">1h</button><button data-t="86400">1d</button></div>
+  <p class="mute" id="gapt" style="margin-top:10px">Comparing Coinbase with Polymarket</p>
   <svg id="chart" role="img" aria-label="Coinbase candles with Polymarket's price and the target"></svg>
   <div class="key">
     <span><svg width="22" height="16"><path d="M5 1v14M16 1v14" stroke="var(--mute)"/><rect x="2" y="4" width="6" height="8" rx="1.5" fill="var(--card)" stroke="var(--up)" stroke-width="1.6"/><rect x="13" y="4" width="6" height="8" rx="1.5" fill="var(--down)"/></svg><span id="ck">Coinbase, 1 minute</span></span>
@@ -104,13 +118,28 @@ footer{color:var(--mute);font-size:14px;padding:6px 4px;max-width:78ch}
   </div>
 </section>
 
-<section class="three" aria-label="Market prices">
-  <div class="card"><span class="mute">Up costs</span><b id="au">–</b></div>
-  <div class="card"><span class="mute">Down costs</span><b id="ad">–</b></div>
-  <div class="card"><span class="mute">Our chance of Up</span><b id="fair">–</b></div>
+<section class="card" id="trade" aria-label="Trade">
+  <div class="head"><div class="acct"><b id="tmode">Market prices</b><span class="mute" id="tcash"></span></div>
+    <div class="ctl" id="tctl" hidden><span id="chips" class="chips"></span><label for="amt">$<input id="amt" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Dollars to spend"></label><button class="quiet" id="aclr">Clear</button></div>
+    <button class="quiet" id="tlink">Set up one-click trading</button></div>
+  <div class="buys">
+    <button class="buy bu" id="bUP" disabled><span id="bUPt">Up</span><b id="au">–</b><small id="bUPp"></small></button>
+    <button class="buy bd" id="bDOWN" disabled><span id="bDOWNt">Down</span><b id="ad">–</b><small id="bDOWNp"></small></button>
+    <div class="fairbox"><span class="mute">Our chance of Up</span><b id="fair">–</b></div>
+  </div>
+  <div class="tp" id="tprow" hidden><label for="tpon"><input type="checkbox" id="tpon">Take profit at</label><label for="tpv">+<input id="tpv" type="number" min="1" max="98" step="1">¢</label></div>
+  <p id="tmsg" role="status" class="mute"></p>
+  <div id="setup" hidden><ol>
+    <li>On your computer, download <a href="kex-ftp-trader.zip">KEX-FTP Trader</a>, unzip it and double-click <b>start.bat</b>.</li>
+    <li>In the page it opens, press <b>Connect account</b> and add your Polymarket US key. The key stays on your computer.</li>
+    <li>Open <b>Settings</b> there and tick <b>Let my KEX-FTP signals website send trades</b>.</li>
+    <li>Come back here and connect. If your browser asks to reach apps on this device, choose Allow.</li>
+    <li>It starts with practice money. For real money, press <b>Practice</b> at the top of the KEX-FTP Trader page. It goes back to practice each time you close it.</li></ol>
+    <button class="solid" id="tcon">Connect</button></div>
+  <table id="pos" hidden><tbody></tbody></table>
 </section>
 
-<section class="card">
+<section class="card callonly">
   <div class="head"><h2>Track record</h2>
     <div class="ctl">
       <select id="hrs" aria-label="Period"><option value="6">Last 6 hours</option><option value="24">Last 24 hours</option><option value="0">All saved here</option></select>
@@ -118,22 +147,23 @@ footer{color:var(--mute);font-size:14px;padding:6px 4px;max-width:78ch}
       <select id="fee" aria-label="Polymarket US fee"><option value="0.11">App fees</option><option value="0.0695">API fees</option></select>
     </div></div>
   <p id="sum">Working out past markets</p>
+  <div class="duo" id="duo" hidden><div><span class="mute">Right</span><b id="dwin"></b></div><div><span class="mute">Profit after fees, per contract</span><b id="dcent"></b></div><div><span class="mute" id="dlab"></span><b id="dusd"></b></div></div>
   <div id="need"></div>
   <table><tbody id="rows"></tbody></table>
   <button id="more" hidden>Show all calls</button>
   <p class="mute" id="rs" style="margin-top:14px"></p>
 </section>
 
-<details><summary>How calls are made</summary><div class="body"><p class="mute" id="rnote"></p><div class="rules" id="rules"></div></div></details>
+<details class="callonly"><summary>How calls are made</summary><div class="body"><p class="mute" id="rnote"></p><div class="rules" id="rules"></div></div></details>
 <details><summary>How far to trust this</summary><div class="body cols">
   <p><b>None of these rules has a proven profit.</b> On 17,797 Bitcoin 5 minute markets from 22 October to 24 December 2026, the two 5 minute rules made 1,018 calls and 89.5% were right. After app fees that averaged +1.2 cents a contract, with a likely range of −0.5 to +2.6. The range includes losing money.</p>
   <p><b>A high win rate is not the same as profit.</b> A call bought at 91 cents wins 9 cents or loses 91, so about 92 in 100 must be right just to break even.</p>
   <p><b>The 15 minute rules are weaker.</b> On 30 unseen days of Bitcoin markets they averaged about +1 cent a contract at API fees, with ranges from about −3 to +4. They were tested every 10 seconds; this page checks once a minute.</p>
-  <p><b>Ethereum and Solana are experiments.</b> They use the Bitcoin rules unchanged and have not been tested on past data.</p>
+  <p><b>Ethereum and Solana have no calls yet.</b> The rules were built on Bitcoin. Calls for the other two stay off until rules have been tested on their own past markets.</p>
   <p><b>The track record is worked out from past prices,</b> with the same code that makes live calls. It includes markets from when this page was closed, and every losing call. A real order placed seconds later may cost more.</p>
   <p><b>Prices.</b> Polymarket US gives the blue line, the target, the costs and the results. Candles are Coinbase's, so they can sit a little above or below the blue line. Our chance is worked out from Binance's one second prices, which the rules were tested on.</p>
 </div></details>
-<footer>None of these calls has a proven profit. For research and education, not financial advice. This page places no orders and collects nothing. Not affiliated with Polymarket, Coinbase or Binance.</footer>
+<footer>None of these calls has a proven profit. For research and education, not financial advice. This page collects nothing. It can only trade through KEX-FTP Trader running on your own computer, when you click. Not affiliated with Polymarket, Coinbase or Binance.</footer>
 </main>
 
 <script id="engine">
@@ -141,7 +171,7 @@ footer{color:var(--mute);font-size:14px;padding:6px 4px;max-width:78ch}
 const Engine = (() => {
   const EPS = 1e-6;
   const COINS = {
-    btc: { name: 'Bitcoin', pre: 'cpc-btc', sym: 'BTCUSDT', dp: 2 },
+    btc: { name: 'Bitcoin', pre: 'cpc-btc', sym: 'BTCUSDT', dp: 2, calls: true },
     eth: { name: 'Ethereum', pre: 'cpceth-eth', sym: 'ETHUSDT', dp: 2 },
     sol: { name: 'Solana', pre: 'cpcsol-sol', sym: 'SOLUSDT', dp: 4 },
   };
@@ -288,7 +318,7 @@ const livePast = () => cur && cfg.tf > 60 && once('q' + cur.coin + cfg.tf, async
   past[coin + tf] = { at: t, L: (d.series?.[0]?.candles || []).filter(c => +c.close > 0).map(c => [+c.timestamp + n, +c.close]) };
 });
 function decide(m) { // at each minute mark, once both feeds have passed it
-  const q = Math.min(Math.floor((now() - m.start) / 60), m.win / 60 - 1); if (m.call || q <= m.checked) return;
+  if (!COINS[m.coin].calls) return; const q = Math.min(Math.floor((now() - m.start) / 60), m.win / 60 - 1); if (m.call || q <= m.checked) return;
   const at = m.start + q * 60; if (m.priceAt < at + 1.5 || !secs[m.coin].has(at) || !m.rows[q - 1]) return;
   m.checked = q; m.call = judge(reader(m.coin), m.start, m.win, m.rows, q * 60);
   const key = m.coin + m.win + m.start;
@@ -309,6 +339,7 @@ function paint() {
   const k = m.call; $('call').className = 'card' + (k ? (k.d > 0 ? ' up' : ' down') : '');
   const r = m.rows[m.rows.length - 1]; let say, why;
   if (k) { say = `${k.d > 0 ? '▲ Up' : '▼ Down'} at ${Math.round(k.cost * 100)}¢`; why = `${ruleName(k.rule)}, called at minute ${k.q}. Hold to the result.` + (okP && r ? ` It costs ${Math.round(r[k.d > 0 ? 0 : 1] * 100)}¢ now.` : ''); }
+  else if (!C.calls) { say = `${C.name} price`; why = `Calls are off for ${C.name} until rules have been tested on it.`; }
   else if (m.checked >= (m.win === 300 ? 4 : 9)) { say = 'No call'; why = 'Nothing passed every test this time. Most markets are skipped.'; }
   else { say = 'No call yet'; why = `Next check in ${Math.ceil(60 - sec % 60)} seconds.`; }
   if ($('say').textContent !== say) $('say').textContent = say; $('why').textContent = why;
@@ -316,16 +347,71 @@ function paint() {
   const p = okL ? poly[m.coin].get(m.polyAt) : null, diff = p && m.line ? p - m.line : null, dp = m.coin === 'sol' ? 3 : 2;
   $('now').textContent = p ? usd(p, dp) : '–'; $('line').textContent = m.line ? usd(m.line, dp) : '–';
   $('lead').textContent = diff == null ? '–' : (diff >= 0 ? '▲ ' : '▼ ') + usd(Math.abs(diff), dp); $('lead').className = diff == null ? '' : diff >= 0 ? 'u' : 'd'; $('leadl').textContent = diff == null ? 'Difference' : diff >= 0 ? 'Above target' : 'Below target';
+  const cb = okB ? barsOf(m.coin, cfg.tf).get(Math.floor(barsOf(m.coin, cfg.tf).at / cfg.tf) * cfg.tf)?.[3] : null, gap = p && cb ? cb - p : null, gd = Math.abs(gap) < .5 / 10 ** dp;
+  $('gapl').textContent = gap == null || gd ? 'Coinbase gap' : gap > 0 ? 'Coinbase higher by' : 'Coinbase lower by'; $('gap').textContent = gap == null ? '–' : usd(Math.abs(gap), dp);
+  $('gapt').textContent = gap == null ? 'Waiting for both prices' : `Coinbase is at ${usd(cb, dp)}. Polymarket’s price is a 60 second average, so part of the gap is just Polymarket catching up.`;
   const last = m.secAt, md = last > m.start ? model(P, m.start, m.win, Math.min(last - m.start, m.win - 1)) : null;
-  $('au').textContent = okP && r ? Math.round(r[0] * 100) + '¢' : '–'; $('ad').textContent = okP && r ? Math.round(r[1] * 100) + '¢' : '–'; $('fair').textContent = md && okS ? Math.round(md.up * 100) + '%' : '–';
+  pub = okP && r ? { UP: Math.round(r[0] * 100), DOWN: Math.round(r[1] * 100) } : {}; ticket(); $('fair').textContent = md && okS ? Math.round(md.up * 100) + '%' : '–';
   if ($('rules').closest('details').open) {
     const d = r && mid(r, 1) >= .5 ? 1 : -1, x = side(P, m.start, m.win, Math.max(0, Math.min(last - m.start, m.win - 1)), m.rows, m.rows.length - 1, d);
-    $('rnote').textContent = `A call needs every test of one rule to pass at a minute mark. Shown live for ${d > 0 ? 'Up' : 'Down'}, the side ahead.` + (cfg.coin === 'btc' ? '' : ` These rules were built on Bitcoin and are untested on ${C.name}.`);
+    $('rnote').textContent = `A call needs every test of one rule to pass at a minute mark. Shown live for ${d > 0 ? 'Up' : 'Down'}, the side ahead.`;
     $('rules').replaceChildren(...RULES[m.win].map(R => { const a = el('article'), u = el('ul'); a.append(el('h3', R.name), u); for (const [ok, label, val] of R.test(x)) { const li = el('li', null, ok ? 'ok' : ''); li.append(el('b', ok ? '✓' : '·'), el('span', label), el('b', val)); li.firstChild.setAttribute('aria-label', ok ? 'Passed' : 'Not yet'); u.append(li); } return a; }));
   }
   draw(m);
 }
 const began = Date.now() / 1000;
+
+// ---------- Trading, through KEX-FTP Trader on this computer. The key and the limits live there, never here. ----------
+const LOCAL = 'http://127.0.0.1:8770'; let pub = {}, T = null, sending = false, lost = 0, setup = false, polling = false, rowKey = '';
+async function local(path, body) {
+  let r; const o = { mode: 'cors', targetAddressSpace: 'loopback', cache: 'no-store', signal: AbortSignal.timeout(body ? 20000 : 5000) };
+  try { r = await fetch(LOCAL + path, body ? { ...o, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : o); }
+  catch { throw Object.assign(Error(path === '/api/buy' || path === '/api/sell' ? 'KEX-FTP Trader didn’t answer. Check your positions there before you click again.' : 'Can’t reach KEX-FTP Trader. Check that it’s running on this computer and that your browser allows this site to reach it.'), { gone: true }); }
+  const d = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(Error(d.allow === false ? 'KEX-FTP Trader is running. Now tick “Let my KEX-FTP signals website send trades” in its Settings, then connect again.' : d.error || 'That didn’t work.'), { off: d.allow === false }); return d;
+}
+const tell = (t, c = '') => { $('tmsg').textContent = t; $('tmsg').className = c || 'mute'; };
+const total = () => { const v = +$('amt').value.replace(/[$,\s]/g, ''); return v > 0 && isFinite(v) ? Math.round(v * 100) / 100 : 0; };
+const here = () => T && cur && T.market && T.market.slug === slug(cur.coin, cur.win, cur.start);
+const quote = d => { const b = T && T.book; if (!b) return null; const a = b.offers[0], z = b.bids[0]; return d === 'UP' ? a ? a[0] : null : z ? 100 - z[0] : null; };
+async function sync2() { if (polling) return; polling = true; try { T = await local('/api/state'); lost = 0; } catch (e) { if (e.off || ++lost > 2) { T = null; tell(e.message, 'err'); setup = true; } } finally { polling = false; } }
+const usemarket = () => T && local('/api/pick', { asset: cfg.coin.toUpperCase(), minutes: cfg.win / 60 }).then(sync2).then(ticket).catch(e => tell(e.message, 'err'));
+async function connect() {
+  if (self !== top) return tell('Open this site in its own tab to trade.', 'err');
+  tell('Connecting'); try { T = await local('/api/state'); cfg.trade = true; save('cfg', cfg); setup = false; lost = 0; tell(''); if (!here()) await usemarket(); } catch (e) { setup = true; tell(e.message, 'err'); } ticket();
+}
+async function order(path, body) {
+  if (sending || !T) return; sending = true; tell('Sending'); ticket();
+  try { const r = await local(path, { click: crypto.randomUUID(), mode: T.mode, ...body }); tell([r.text, r.warn].filter(Boolean).join(' '), r.warn ? 'err' : 'good'); }
+  catch (e) { tell(e.message, 'err'); } finally { sending = false; rowKey = ''; await sync2(); ticket(); }
+}
+const buy = d => here() && order('/api/buy', { slug: T.market.slug, side: d, total: total(), seen: quote(d), kind: 'market' });
+function ticket() {
+  const on = !!T, ok = here(), k = cur && cur.call, amt = total();
+  $('tctl').hidden = $('tprow').hidden = !on; $('tlink').hidden = on; $('tlink').textContent = setup ? 'Close' : 'Set up one-click trading'; $('setup').hidden = on || !setup;
+  $('tmode').textContent = !on ? 'Market prices' : T.mode === 'real' ? 'Real money' : 'Practice money'; $('tmode').parentNode.className = 'acct' + (on && T.mode === 'real' ? ' real' : '');
+  $('tcash').textContent = !on ? '' : T.cash == null ? 'Loading your balance' : `$${T.cash.toFixed(2)} available`;
+  for (const [d, box] of [['UP', 'au'], ['DOWN', 'ad']]) {
+    const b = $('b' + d), p = on ? ok ? quote(d) : null : pub[d], word = d === 'UP' ? 'Up' : 'Down', called = k && (k.d > 0) === (d === 'UP');
+    $('b' + d + 't').textContent = (on ? 'Buy ' : '') + word + (called ? ', called' : ''); $(box).textContent = p == null ? '–' : Math.round(p) + '¢';
+    b.className = `buy ${d === 'UP' ? 'bu' : 'bd'}${on ? ' go' : ''}`; b.disabled = !on || !ok || p == null || !amt || sending || (T.mode === 'real' && !T.book.live);
+    $('b' + d + 'p').textContent = !on || p == null ? '' : amt ? `$${amt} pays about $${(amt / paid(p / 100, T.market.rate)).toFixed(2)}` : 'Add an amount';
+  }
+  if (!on) { $('pos').hidden = true; rowKey = ''; return; }
+  const s = T.settings, key = s.sizes.join(); if ($('chips').dataset.k !== key) { $('chips').dataset.k = key; $('chips').replaceChildren(...s.sizes.map(v => { const b = el('button', '+$' + v); b.addEventListener('click', () => { $('amt').value = String(+(total() + v).toFixed(2)); ticket(); }); return b; })); }
+  if (document.activeElement !== $('tpv')) $('tpv').value = s.tp; $('tpon').checked = s.tp_on;
+  const note = !ok ? (T.market && (T.asset !== cfg.coin.toUpperCase() || T.minutes !== cfg.win / 60) ? 'move' : '') : T.mode === 'real' && !T.book?.live ? 'Waiting for live prices from Polymarket.' : T.error || T.acct_error || (T.book && !T.book.live ? 'Practice prices refresh every few seconds. Connect your key in KEX-FTP Trader for the live order book.' : '');
+  if (note === 'move' && !sending) { if ($('tmsg').textContent.indexOf('is on') < 0) { tell(`KEX-FTP Trader is on ${T.asset} ${T.minutes} min. `, 'err'); const b = el('button', 'Use this market', 'quiet'); b.addEventListener('click', () => { tell(''); usemarket(); }); $('tmsg').append(b); } }
+  else if (note && !$('tmsg').textContent) tell(note); else if (!note && /^(Waiting for live|Practice prices|KEX-FTP Trader is on)/.test($('tmsg').textContent)) tell('');
+  const rk = JSON.stringify([T.held, sending]); if (rk === rowKey) return; rowKey = rk; $('pos').hidden = !T.held.length;
+  $('pos').firstElementChild.replaceChildren(...T.held.map(h => {
+    const r = el('tr'), n = h.size / 100, over = h.end <= now(), gain = h.bid != null && h.entry != null ? (h.bid - h.entry) * n / 100 : null, td = el('td'), b = el('button', over ? 'Waiting for result' : h.bid == null ? 'No buyers' : `Sell at ${Math.round(h.bid)}¢`); b.disabled = over || sending || h.bid == null; b.addEventListener('click', () => order('/api/sell', { slug: h.slug, side: h.side, seen: h.bid, share: 1 })); td.append(b);
+    r.append(el('td', `${+n.toFixed(2)} ${h.side === 'UP' ? 'Up' : 'Down'}`), el('td', (h.entry == null ? '' : `bought at ${h.entry.toFixed(1)}¢`) + (h.tp.length ? `, take profit ${h.tp.map(x => Math.round(x) + '¢').join(', ')}` : '')), el('td', gain == null ? '' : money(gain), gain == null ? '' : gain >= 0 ? 'u' : 'd'), td); return r; }));
+}
+$('bUP').addEventListener('click', () => buy('UP')); $('bDOWN').addEventListener('click', () => buy('DOWN')); $('tcon').addEventListener('click', connect);
+$('tlink').addEventListener('click', () => { setup = !setup; tell(''); ticket(); }); $('amt').addEventListener('input', ticket); $('aclr').addEventListener('click', () => { $('amt').value = ''; ticket(); });
+$('tpon').addEventListener('change', e => local('/api/settings', { tp_on: e.target.checked }).then(sync2).catch(x => tell(x.message, 'err')));
+$('tpv').addEventListener('change', e => local('/api/settings', { tp: +e.target.value }).then(sync2).catch(x => tell(x.message, 'err')));
+
 
 // ---------- Chart: Coinbase candles, Polymarket's price, the target ----------
 let hover = null; const NS = 'http://www.w3.org/2000/svg';
@@ -361,6 +447,7 @@ $('chart').addEventListener('pointerleave', () => { hover = null; if (cur) draw(
 const KEY = () => `rec1:${cfg.coin}:${cfg.win}`;
 let busy = 0;
 async function record() { // works out every finished market in the period that isn't saved yet
+  if (!COINS[cfg.coin].calls) { gen++; return; }
   const g = ++gen, { coin, win } = cfg, key = KEY(), rec = load(key, {}), t = now(), end = Math.floor(t / win) * win - win, first = end - (cfg.hrs || 6) * 3600 + win, todo = [];
   for (let s = end; s >= first; s -= win) if (!rec[s]) todo.push(s);
   show(rec); if (!todo.length) return; busy = 1; let done = 0, bad = 0; const res = {}, live = () => g === gen;
@@ -386,7 +473,8 @@ function show(rec, part, bad) {
   for (const s of ks) { const [up, k] = rec[s]; if (k) { const cost = paid(k[3], cfg.fee), won = (k[1] > 0) === (up === 1); L.push({ s, up, k, cost, won, pl: won ? cfg.stake / cost - cfg.stake : -cfg.stake }); } }
   if (!part) $('rs').textContent = `${COINS[cfg.coin].name} ${cfg.win / 60} minute markets. ${ks.length} finished markets checked.` + (bad ? ` ${bad} left out because prices or results weren't available yet.` : '');
   const w = L.filter(x => x.won).length, pl = L.reduce((a, x) => a + x.pl, 0), need = L.reduce((a, x) => a + x.cost, 0) / L.length;
-  $('sum').textContent = L.length ? `${w} of ${L.length} right, ${pl >= 0 ? 'up' : 'down'} $${Math.abs(pl).toFixed(2)}` : busy ? 'Working out past markets' : 'No calls in this period';
+  $('sum').hidden = !!L.length; $('duo').hidden = !L.length; $('sum').textContent = busy ? 'Working out past markets' : 'No calls in this period';
+  if (L.length) { const each = 100 * L.reduce((a, x) => a + (x.won ? 1 : 0) - x.cost, 0) / L.length; $('dwin').textContent = `${w} of ${L.length}`; $('dcent').textContent = (each >= 0 ? '+' : '−') + Math.abs(each).toFixed(1) + '¢'; $('dcent').className = each >= 0 ? 'u' : 'd'; $('dlab').textContent = `At $${cfg.stake} a call`; $('dusd').textContent = money(pl); $('dusd').className = pl >= 0 ? 'u' : 'd'; }
   const N = $('need'); N.replaceChildren(); if (L.length) { const b = el('div', null, 'bar'), i = el('i'), m = el('em'); i.style.width = 100 * w / L.length + '%'; m.style.left = `calc(${Math.min(99.5, 100 * need)}% - 2px)`; b.append(i, m); N.append(b, el('p', `${(100 * w / L.length).toFixed(0)}% right. ${(100 * need).toFixed(0)}% is needed to break even, shown by the blue mark.` + (L.length < 100 ? ` ${L.length} call${L.length === 1 ? ' is' : 's are'} too few to judge.` : ''), 'mute')); }
   $('rows').replaceChildren(...(all ? L : L.slice(0, 5)).map(x => { const r = el('tr'), when = new Date(x.s * 1000), res = el('td', `${x.won ? '✓' : '✗'} ${money(x.pl)}`, x.won ? 'u' : 'd'); r.append(el('td', (cfg.hrs === 6 ? '' : when.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ') + clock(x.s)), el('td', `${x.k[1] > 0 ? '▲ Up' : '▼ Down'} at ${Math.round(x.k[3] * 100)}¢`), res); return r; }));
   if (!L.length) { const r = el('tr'), d = el('td', busy ? 'Working out past calls.' : 'The rules skip most markets.'); d.colSpan = 3; r.append(d); $('rows').append(r); }
@@ -396,9 +484,9 @@ function show(rec, part, bad) {
 // ---------- Controls ----------
 function ui() {
   for (const b of $('coins').children) b.setAttribute('aria-pressed', b.dataset.c === cfg.coin); for (const b of $('wins').children) b.setAttribute('aria-pressed', +b.dataset.w === cfg.win);
-  $('snd').setAttribute('aria-pressed', cfg.sound); $('hrs').value = cfg.hrs; $('fee').value = cfg.fee; $('ck').textContent = `Coinbase ${cfg.coin.toUpperCase()}/USD, ${TF[cfg.tf][0]}`; $('pk').textContent = cfg.tf === 60 ? 'Polymarket price, a 60 second average' : 'Polymarket price'; for (const b of $('tfs').children) b.setAttribute('aria-pressed', +b.dataset.t === cfg.tf); save('cfg', cfg);
+  $('snd').setAttribute('aria-pressed', cfg.sound); for (const e of document.querySelectorAll('.callonly')) e.hidden = !COINS[cfg.coin].calls; $('hrs').value = cfg.hrs; $('fee').value = cfg.fee; $('ck').textContent = `Coinbase ${cfg.coin.toUpperCase()}/USD, ${TF[cfg.tf][0]}`; $('pk').textContent = cfg.tf === 60 ? 'Polymarket price, a 60 second average' : 'Polymarket price'; for (const b of $('tfs').children) b.setAttribute('aria-pressed', +b.dataset.t === cfg.tf); save('cfg', cfg);
 }
-const pick = () => { all = false; ui(); paint(); record(); };
+const pick = () => { all = false; ui(); paint(); record(); if (T) { tell(''); usemarket(); } };
 $('coins').addEventListener('click', e => { const c = e.target.dataset.c; if (c && c !== cfg.coin) { cfg.coin = c; pick(); } });
 $('wins').addEventListener('click', e => { const w = +e.target.dataset.w; if (w && w !== cfg.win) { cfg.win = w; pick(); } });
 $('tfs').addEventListener('click', e => { const t = +e.target.dataset.t; if (t && t !== cfg.tf) { cfg.tf = t; ui(); paint(); liveBars(); livePast(); } });
@@ -410,7 +498,7 @@ $('more').addEventListener('click', () => { all = !all; show(load(KEY(), {})); }
 
 const every = (ms, f) => { const go = async () => { try { await f(); } catch {} setTimeout(go, ms); }; go(); };
 const sync = async () => { const a = Date.now(), d = await get(BN + '/time'), b = Date.now(); skew = d.serverTime - (a + b) / 2; };
-(async () => { ui(); try { await sync(); } catch {} paint(); every(1000, liveSecs); every(3000, livePrices); every(1000, livePoly); every(3000, liveBars); every(5000, livePast); every(6000, liveLine); every(600000, sync); setInterval(paint, 500); record(); })();
+(async () => { ui(); try { await sync(); } catch {} paint(); every(1000, liveSecs); every(3000, livePrices); every(1000, livePoly); every(3000, liveBars); every(5000, livePast); every(6000, liveLine); if (cfg.trade && self === top) connect(); every(700, async () => { if (T && !document.hidden) { await sync2(); ticket(); } }); every(600000, sync); setInterval(paint, 500); record(); })();
 }
 </script>
 </body>

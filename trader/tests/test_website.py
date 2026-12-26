@@ -1,0 +1,48 @@
+"""Run:  python tests/test_website.py   Checks what other websites, and the KEX-FTP website, can do. Never contacts Polymarket US."""
+import json, threading, urllib.request, urllib.error
+import test_orders as o
+u, ex = o.u, o.ex
+t = o.fresh()
+srv = u.ThreadingHTTPServer(("127.0.0.1", 0), None); port = srv.server_address[1]
+srv.RequestHandlerClass = u.handler(t, port); threading.Thread(target=srv.serve_forever, daemon=True).start()
+n = 0
+
+
+def call(path, body=None, origin=u.SITE, method=None, **h):
+    head = {"Content-Type": "application/json", **({"Origin": origin} if origin else {}), **h}
+    q = urllib.request.Request("http://127.0.0.1:%d%s" % (port, path), None if body is None else json.dumps(body).encode(), head, method=method)
+    try: r = urllib.request.urlopen(q)
+    except urllib.error.HTTPError as e: r = e
+    raw = r.read()
+    return r.status, json.loads(raw) if raw[:1] == b"{" else raw, r.headers
+
+
+def buy(total=5, origin=u.SITE, **h):
+    global n; n += 1
+    return call("/api/buy", {"click": "w%d" % n, "mode": t.mode, "slug": o.SLUG, "side": "UP", "total": total, "seen": 52, **h.pop("d", {})}, origin, **h)
+
+
+mine = "http://127.0.0.1:%d" % port
+c, d, h = call("/api/state"); assert c == 403 and d["allow"] is False and h["Access-Control-Allow-Origin"] == u.SITE        # off until allowed
+assert buy()[0] == 403 and not ex.posts
+assert call("/api/settings", {"site": True})[0] == 403 and not t.settings["site"]                                             # it can't allow itself
+assert call("/api/settings", {"site": True}, mine)[0] == 200 and t.settings["site"]
+for bad in ("https://evil.example", "null", "https://jacob-dean-design.github.io.evil.example", "http://jacob-dean-design.github.io", "http://127.0.0.1:1", None):
+    c, _, h = buy(origin=bad); assert c == 403 and not h["Access-Control-Allow-Origin"], bad
+    if bad: assert call("/api/state", origin=bad)[0] == 403 and call("/api/buy", None, bad, "OPTIONS")[0] == 403
+assert call("/api/state", origin=None, **{"Sec-Fetch-Site": "cross-site"})[0] == 403
+assert buy(Host="evil.example:%d" % port)[0] == 403 and buy(**{"Content-Type": "text/plain"})[0] == 403 and not ex.posts
+c, _, h = call("/api/buy", None, u.SITE, "OPTIONS"); assert c == 204 and h["Access-Control-Allow-Origin"] == u.SITE
+for path, body in (("/api/mode", {"mode": "real", "agree": True}), ("/api/key", {"key_id": "x", "secret": "y"}), ("/api/forget", {}), ("/api/settings", {"max_order": 9999}), ("/api/settings", {"tp": 5, "site_day": 9999})):
+    assert call(path, body)[0] == 400, path
+assert t.settings["max_order"] == 100 and t.settings["site_day"] == 200 and call("/")[0] == 404
+assert u.DATA and o.mx.SECRET not in json.dumps(call("/api/state")[1])
+assert buy(d={"kind": "limit", "limit": 50})[0] == 400 and buy(101)[0] == 400 and not ex.posts
+c, d, _ = buy(); assert c == 200 and d["text"].startswith("Bought") and len(ex.posts) == 2, d                                  # the buy and its take profit
+assert t.site_spent["real"]["sum"] == 5
+c, d, _ = call("/api/sell", {"click": "s1", "mode": "real", "slug": o.SLUG, "side": "UP", "seen": 50, "share": 1}); assert c == 200 and "Sold" in d["text"], d
+assert call("/api/settings", {"tp_on": False, "tp": 7})[0] == 200 and t.settings["tp"] == 7
+call("/api/settings", {"site_day": 12}, mine); assert buy()[0] == 200; c, d, _ = buy(); assert c == 400 and "daily limit" in d["error"], d
+sent = len(ex.posts); assert buy(total=float("nan"))[0] == 400 and len(ex.posts) == sent and t.site_spent["real"]["sum"] == 10
+assert call("/api/buy", {"click": "own", "mode": "real", "slug": o.SLUG, "side": "UP", "total": 5, "seen": 52}, mine)[0] == 200    # the app's own page isn't counted
+print("ok   website checks")

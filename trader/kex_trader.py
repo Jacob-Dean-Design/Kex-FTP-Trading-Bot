@@ -1,0 +1,1461 @@
+#!/usr/bin/env python3
+"""
+KEX-FTP Trader: one-click trading for Up or Down markets on Polymarket US.
+
+Run it with:   python kex_trader.py       (Windows)
+               python3 kex_trader.py      (Mac or Linux)
+
+It opens a page in your browser. The page and your API key stay on this computer.
+Your KEX-FTP signals website can also send trades here, once you allow it in Settings.
+The website never gets the key, and can't turn on real money or raise your limits.
+It always starts in practice mode. Real orders are only sent after you connect a
+key and turn on real money yourself, and only when you click, plus the take
+profit orders you set.
+
+Needs Python 3.10 or newer and page.html in the same folder. The first run
+installs Polymarket's own Python package into your PolymarketUSTrader folder.
+"""
+import asyncio
+import base64
+import importlib
+import json
+import math
+import os
+import re
+import ssl
+import subprocess
+import sys
+import threading
+import time
+import uuid
+import webbrowser
+from collections import deque
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+DATA = Path(os.environ.get("UST_DATA", str(Path.home() / "PolymarketUSTrader")))
+PORT = int(os.environ.get("UST_PORT", "8770"))
+GATEWAY = os.environ.get("UST_GATEWAY", "https://gateway.polymarket.us")
+API = os.environ.get("UST_API", "https://api.polymarket.us")
+COINBASE = os.environ.get("UST_COINBASE", "https://api.exchange.coinbase.com")
+PACKAGE = "polymarket-us==2.4.1"
+
+# Fee rate for orders sent with an API key, which is how this app trades. Markets also list
+# 0.11, the rate for trades in Polymarket's own app. The 70% rebate that ends Dec 31, 2026
+# is left out, so real fees can be lower than shown.
+FEE = 0.0695
+
+ASSETS = ("BTC", "ETH", "SOL", "XRP")
+WINDOWS = (5, 15)
+SITE = os.environ.get("UST_SITE", "https://jacob-dean-design.github.io")     # the only website that may send trades
+SITE_PATHS = {"/api/buy", "/api/sell", "/api/cancel", "/api/pick", "/api/settings"}
+SITE_SETTINGS = {"tp_on", "tp"}
+DEFAULTS = {
+    "sizes": [5, 20, 50],     # the three buttons, dollars
+    "one_click": True,        # Up and Down send at once; off = pick a side, then press the trade button
+    "keep_total": False,      # keep the total after a trade instead of clearing it
+    "tp_on": True,            # place a take profit after each buy
+    "tp": 10,                 # cents above your entry price
+    "slip": 2,                # most cents a price may move against you and still trade
+    "max_order": 100,         # largest single buy, dollars
+    "site": False,            # let the KEX-FTP signals website send trades
+    "site_day": 200,          # most the website may spend on buys in one day, dollars
+}
+
+
+class Refused(Exception):
+    """The order was not placed. The text is shown to the user."""
+
+
+class Unknown(Exception):
+    """An order was sent but no clear answer came back. It must never be sent again by itself."""
+
+
+# ------------------------------------------------------------------ setup
+
+def load_packages():
+    """Import Polymarket's package, installing it on the first run."""
+    if sys.version_info < (3, 10):
+        stop("KEX-FTP Trader needs Python 3.10 or newer. Get it from https://www.python.org/downloads/")
+    extras = DATA / "extras" / ("py%d%d" % sys.version_info[:2])
+
+    def ready():
+        importlib.invalidate_caches()
+        try:
+            import certifi, httpx, polymarket_us, websockets  # noqa: F401,E401
+            return True
+        except ImportError:
+            return False
+
+    if ready():
+        return
+    if extras.exists():
+        sys.path.insert(0, str(extras))
+        if ready():
+            return
+        sys.path.remove(str(extras))
+    print("First run: installing Polymarket's Python package. This takes about a minute.")
+    extras.mkdir(parents=True, exist_ok=True)
+    code = subprocess.call([sys.executable, "-m", "pip", "install", "--upgrade", "--quiet",
+                            "--target", str(extras), PACKAGE])
+    sys.path.insert(0, str(extras))
+    if code or not ready():
+        stop("The package didn't install. Check your internet and run this again. "
+             "If it keeps failing, send me the text above.")
+
+
+def stop(message):
+    print("\nPROBLEM: " + message)
+    if sys.stdin and sys.stdin.isatty():
+        input("\nPress Enter to close.")
+    sys.exit(1)
+
+
+def read_json(path, default):
+    try:
+        return json.loads(path.read_text("utf-8"))
+    except (OSError, ValueError):
+        return default
+
+
+def write_json(path, value, private=False):
+    """Write to a temporary file first, so a crash can't leave half a file."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    if private:
+        tmp.unlink(missing_ok=True)
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(json.dumps(value))
+    else:
+        tmp.write_text(json.dumps(value), "utf-8")
+    os.replace(tmp, path)
+
+
+# ------------------------------------------------------------------ prices and sizes
+# Prices are whole cents. Sizes are whole hundredths of a contract ("lots").
+
+def cents(amount):
+    v = amount.get("value") if isinstance(amount, dict) else amount
+    return None if v in (None, "") else round(float(v) * 100, 4)
+
+
+def lots(qty):
+    return int(math.floor(float(qty or 0) * 100 + 1e-6))
+
+
+def fee_dollars(price, size, rate):
+    """Fee for an order that fills at once: rate x contracts x price x (1 - price)."""
+    p = price / 100
+    return rate * size / 100 * p * (1 - p)
+
+
+def lots_for(dollars, price, rate):
+    """Most contracts whose cost and fee stay within the total, even at the worst allowed price."""
+    p = price / 100
+    size = int(dollars / (p + rate * p * (1 - p)) * 100 + 1e-9)
+    while size > 0 and size / 100 * p + math.ceil(fee_dollars(price, size, rate) * 100 - 1e-9) / 100 > dollars + 1e-9:
+        size -= 1
+    return size
+
+
+def other(side):
+    return "DOWN" if side == "UP" else "UP"
+
+
+def view(book, side):
+    """(asks, bids) for one side, best first. A Down price is 100 minus the Up price."""
+    if side == "UP":
+        return book["offers"], book["bids"]
+    return ([(100 - p, q) for p, q in book["bids"]], [(100 - p, q) for p, q in book["offers"]])
+
+
+def parse_book(d):
+    def rows(key, best):
+        out = []
+        for x in d.get(key) or []:
+            p, q = cents(x["px"]), lots(x["qty"])
+            if q > 0:
+                out.append((int(round(p)), q))
+        return sorted(out, reverse=best)
+    at = None
+    if d.get("transactTime"):
+        at = parse_time(d["transactTime"])
+    return {"bids": rows("bids", True), "offers": rows("offers", False), "time": at,
+            "open": d.get("state") == "MARKET_STATE_OPEN"}
+
+
+def parse_time(text):
+    text = re.sub(r"(\.\d{6})\d+", r"\1", text).replace("Z", "+00:00")
+    return datetime.fromisoformat(text).timestamp()
+
+
+# ------------------------------------------------------------------ public prices
+
+class Public:
+    """Market names, start prices, results and Coinbase prices. No login."""
+
+    def __init__(self):
+        import httpx
+        self.http = httpx.Client(timeout=6, headers={"User-Agent": "us-trader/1.0", "Accept": "application/json"})
+        self.offset = 0.0
+
+    def now(self):
+        return time.time() + self.offset
+
+    def get(self, url, **params):
+        r = self.http.get(url, params=params or None)
+        if url.startswith(GATEWAY) and r.headers.get("date"):
+            try:
+                from email.utils import parsedate_to_datetime
+                off = parsedate_to_datetime(r.headers["date"]).timestamp() - time.time()
+                self.offset = off if abs(off) > 2 else 0.0
+            except (TypeError, ValueError):
+                pass
+        r.raise_for_status()
+        return r.json()
+
+    def market(self, asset, minutes, start):
+        stamp = datetime.fromtimestamp(start, timezone.utc).strftime("%Y-%m-%d-%H%Mz")
+        name = "%s-updown-%dm-%s" % (asset.lower(), minutes, stamp)
+        m = self.get(GATEWAY + "/v1/events/slug/" + name)["event"]["markets"][0]
+        beat = ((m.get("assetPriceTerms") or {}).get("priceToBeat") or {}).get("value")
+        return {"slug": m["slug"], "asset": asset, "minutes": minutes, "start": start,
+                "end": start + minutes * 60, "beat": float(beat) if beat else None,
+                "rate": FEE,
+                "min": max(1, lots(m.get("minimumTradeQty") or 0.01))}
+
+    def book(self, slug):
+        return parse_book(self.get(GATEWAY + "/v1/markets/%s/book" % slug)["marketData"])
+
+    def quote(self, slug, start, end):
+        """Best prices without a key, from the running minute of the price history. It refreshes every few
+        seconds and doesn't say how many contracts are for sale, so it is only used for practice."""
+        now = self.now()
+        d = self.get(GATEWAY + "/v1/price-history", **{
+            "symbol": slug, "timestamp.startTimestamp": int(start),
+            "timestamp.endTimestamp": max(int(now), int(start) + 5), "fidelity": 1})
+        rows = [x for x in d.get("history") or [] if x.get("longPrice") is not None and x.get("shortPrice") is not None]
+        if not rows or now - float(rows[-1]["timestamp"]) > 75:
+            raise ValueError("no fresh price")
+        ask, bid = round(float(rows[-1]["longPrice"]) * 100), 100 - round(float(rows[-1]["shortPrice"]) * 100)
+        if bid >= ask:
+            raise ValueError("prices cross")
+        return {"bids": [(bid, 100000)] if bid > 0 else [], "offers": [(ask, 100000)] if ask < 100 else [],
+                "time": now, "open": now < end}
+
+    def result(self, slug):
+        """100 if Up won, 0 if Down won, None if not known yet."""
+        import httpx
+        try:
+            v = self.get(GATEWAY + "/v1/markets/%s/settlement" % slug).get("settlement")
+        except httpx.HTTPStatusError as e:
+            if e.response.status_code == 404:
+                return None
+            raise
+        return None if v is None else round(float(v) * 100)
+
+    def past_prices(self, m, end):
+        d = self.get(GATEWAY + "/v1/price-history", **{
+            "symbol": m["slug"], "timestamp.startTimestamp": int(m["start"]),
+            "timestamp.endTimestamp": int(end), "fidelity": 1})
+        return [(float(x["timestamp"]), (x["longPrice"] + 1 - x["shortPrice"]) * 50) for x in d.get("history") or []
+                if x.get("longPrice") is not None and x.get("shortPrice") is not None]
+
+    def coin_trades(self, asset, limit):
+        raw = self.get(COINBASE + "/products/%s-USD/trades" % asset, limit=limit)
+        return sorted((int(x["trade_id"]), parse_time(x["time"]), float(x["price"]), float(x["size"])) for x in raw)
+
+    def coin_candles(self, asset, size):
+        raw = self.get(COINBASE + "/products/%s-USD/candles" % asset, granularity=size)
+        return sorted([int(t), float(o), float(h), float(l), float(c)] for t, l, h, o, c, v in raw)
+
+
+def bars(points, size):
+    """[(time, price)] in time order to [time, open, high, low, close] candles."""
+    out = []
+    for t, p in points:
+        k = int(t // size * size)
+        if out and out[-1][0] == k:
+            b = out[-1]
+            b[2], b[3], b[4] = max(b[2], p), min(b[3], p), p
+        else:
+            o = out[-1][4] if out else p
+            out.append([k, o, max(o, p), min(o, p), p])
+    return out
+
+
+# ------------------------------------------------------------------ live prices with a key
+
+class Stream:
+    """Polymarket US live order books. The public web address can be about 30 seconds old,
+    so real orders are only allowed while this stream is up."""
+
+    def __init__(self, key_id, secret, on_book):
+        self.key_id, self.secret, self.on_book = key_id, secret, on_book
+        self.wanted = set()
+        self.got = {}            # slug -> clock time of its last book on this connection
+        self.up = False
+        self.error = None
+        self.closed = False
+        threading.Thread(target=lambda: asyncio.run(self.run()), daemon=True).start()
+
+    def live(self, slug):
+        return self.up and slug in self.got
+
+    def close(self):
+        self.closed = True
+
+    async def run(self):
+        import certifi
+        from polymarket_us.auth import create_auth_headers
+        from websockets.asyncio.client import connect
+        path, wait = "/v1/ws/markets", 1
+        url = API.replace("https://", "wss://").replace("http://", "ws://") + path
+        tls = ssl.create_default_context(cafile=certifi.where()) if url.startswith("wss") else None
+        while not self.closed:
+            try:
+                headers = create_auth_headers(self.key_id, self.secret, "GET", path)
+                # The connection is checked every 5 seconds, so a dead one is noticed quickly.
+                async with connect(url, additional_headers=headers, ssl=tls, open_timeout=10,
+                                   ping_interval=5, ping_timeout=5, max_size=4_000_000) as ws:
+                    self.up, self.error, wait = True, None, 1
+                    await self.serve(ws)
+            except Exception as e:
+                code = getattr(getattr(e, "response", None), "status_code", None)
+                self.error = ("Polymarket US refused the live price connection (%s)." % code if code
+                              else "Live prices dropped. Reconnecting.")
+            self.up = False
+            self.got = {}
+            if not self.closed:
+                await asyncio.sleep(wait)
+                wait = min(15, wait * 2)
+
+    async def serve(self, ws):
+        have, asked = set(), {}
+        while not self.closed:
+            # Ask again if a market that is open has sent nothing, in case it was asked for too early.
+            for slug in [s for s in have if s not in self.got and time.monotonic() - asked[s] > 5]:
+                await ws.send(json.dumps({"unsubscribe": {"requestId": "book-" + slug}}))
+                have.discard(slug)
+            for slug in self.wanted - have:
+                asked[slug] = time.monotonic()
+                await ws.send(json.dumps({"subscribe": {
+                    "requestId": "book-" + slug, "subscriptionType": "SUBSCRIPTION_TYPE_MARKET_DATA",
+                    "marketSlugs": [slug]}}))
+            for slug in have - self.wanted:
+                await ws.send(json.dumps({"unsubscribe": {"requestId": "book-" + slug}}))
+                self.got.pop(slug, None)
+            have = set(self.wanted)
+            try:
+                text = await asyncio.wait_for(ws.recv(), 0.25)
+            except asyncio.TimeoutError:
+                continue
+            msg = json.loads(text)
+            if msg.get("error"):
+                self.error = "Live prices: " + str(msg["error"])[:200]
+            d = msg.get("marketData")
+            if not d or d.get("marketSlug") not in self.wanted:
+                continue
+            book = parse_book(d)
+            if book["bids"] and book["offers"] and book["bids"][0][0] >= book["offers"][0][0]:
+                self.got.pop(d["marketSlug"], None)     # can't be right: don't trade on it
+                continue
+            self.got[d["marketSlug"]] = time.monotonic()
+            self.on_book(d["marketSlug"], book)
+
+
+# ------------------------------------------------------------------ the two accounts
+# Both give and take the same simple orders:
+#   id, slug, side (UP/DOWN), action (BUY/SELL), price (cents for that side), size and filled (lots),
+#   avg (cents for that side), state (open/done/rejected), why
+
+class Real:
+    """Your Polymarket US account."""
+    name = "real"
+
+    def __init__(self, key_id, secret):
+        from polymarket_us import PolymarketUS
+        self.api = PolymarketUS(key_id=key_id, secret_key=secret, gateway_base_url=GATEWAY,
+                                api_base_url=API, timeout=10.0)
+
+    @staticmethod
+    def plain(e):
+        import polymarket_us as pm
+        if isinstance(e, pm.AuthenticationError):
+            return "Polymarket US didn't accept the key. Check that both parts were copied fully."
+        if isinstance(e, pm.RateLimitError):
+            return "Polymarket US says there were too many requests. Wait a few seconds."
+        return "Polymarket US said: " + str(getattr(e, "message", e))[:300]
+
+    def ask(self, call, *args):
+        """Reads. Safe to repeat."""
+        import polymarket_us as pm
+        try:
+            return call(*args)
+        except pm.APIStatusError as e:
+            raise Refused(self.plain(e))
+        except pm.APIError:
+            raise Refused("Can't reach Polymarket US right now.")
+
+    def submit(self, slug, side, action, price, size, now, auto=False):
+        import polymarket_us as pm
+        yes = price if side == "UP" else 100 - price     # the API always wants the Up price
+        body = {"marketSlug": slug, "type": "ORDER_TYPE_LIMIT",
+                "intent": "ORDER_INTENT_%s_%s" % (action, "LONG" if side == "UP" else "SHORT"),
+                "price": {"value": "%.2f" % (yes / 100), "currency": "USD"}, "quantity": size / 100,
+                "tif": "TIME_IN_FORCE_IMMEDIATE_OR_CANCEL" if now else "TIME_IN_FORCE_GOOD_TILL_CANCEL",
+                "manualOrderIndicator": "MANUAL_ORDER_INDICATOR_" + ("AUTOMATIC" if auto else "MANUAL")}
+        if now:
+            body.update(synchronousExecution=True, maxBlockTime="5")
+        try:
+            answer = self.api.orders.create(body)     # the package never repeats this by itself
+        except pm.InternalServerError:
+            raise Unknown()
+        except pm.APIStatusError as e:
+            if e.status_code in (408, 409):
+                raise Unknown()
+            raise Refused(self.plain(e))
+        except (pm.APIError, ValueError):             # no answer, or one that can't be read
+            raise Unknown()
+        oid = answer.get("id") if isinstance(answer, dict) else None
+        if not oid:
+            raise Unknown()
+        base = {"id": oid, "slug": slug, "side": side, "action": action, "price": price,
+                "size": size, "filled": 0, "avg": None, "state": "open", "why": None}
+        try:
+            o = self.from_executions(base, answer.get("executions") or [])
+        except (AttributeError, KeyError, TypeError, ValueError):
+            o = base                                  # it was accepted, so ask for it by its number
+        deadline = time.monotonic() + (4 if now else 0.6)
+        while o["state"] == "open" and time.monotonic() < deadline:
+            try:
+                o = self.order(oid, base)
+                if not now:
+                    break                             # accepted and waiting, or rejected
+            except Refused:
+                pass                                  # not listed yet
+            if o["state"] == "open":
+                time.sleep(0.2)
+        return o
+
+    def from_executions(self, base, runs):
+        o, size, value = dict(base), 0, 0.0
+        for x in runs:
+            kind = x.get("type")
+            if kind in ("EXECUTION_TYPE_PARTIAL_FILL", "EXECUTION_TYPE_FILL"):
+                got = lots(x.get("lastShares"))
+                size += got
+                value += got * self.own(base, cents(x.get("lastPx")))
+            if kind == "EXECUTION_TYPE_FILL" or kind in ("EXECUTION_TYPE_CANCELED", "EXECUTION_TYPE_EXPIRED"):
+                o["state"] = "done"
+            if kind == "EXECUTION_TYPE_REJECTED":
+                o["state"] = "rejected"
+                o["why"] = str(x.get("orderRejectReason") or x.get("text") or "no reason given")
+        o["filled"], o["avg"] = size, value / size if size else None
+        return o
+
+    @staticmethod
+    def own(o, yes):
+        """An Up price as a price for the order's side. The API documents prices as Up prices.
+        If that would break the order's own limit, the number was already for this side."""
+        if yes is None:
+            return o["price"]
+        if o["side"] == "UP":
+            return yes
+        flip = 100 - yes
+        ok = (lambda p: p <= o["price"] + 0.01) if o["action"] == "BUY" else (lambda p: p >= o["price"] - 0.01)
+        return flip if ok(flip) or not ok(yes) else yes
+
+    def read_order(self, x, base=None):
+        intent = x.get("intent") or ""
+        side = base["side"] if base else "DOWN" if intent.endswith("SHORT") else "UP"
+        action = base["action"] if base else "SELL" if "SELL" in intent else "BUY"
+        yes = cents(x.get("price"))
+        price = base["price"] if base else None if yes is None else yes if side == "UP" else 100 - yes
+        o = {"id": x.get("id") or base["id"], "slug": x.get("marketSlug") or base["slug"], "side": side,
+             "action": action, "price": price, "size": lots(x.get("quantity")) or (base or {}).get("size", 0),
+             "filled": lots(x.get("cumQuantity")), "avg": None, "why": None}
+        if o["filled"]:
+            o["avg"] = self.own(o, cents(x.get("avgPx")))
+        state = x.get("state") or ""
+        o["state"] = ("rejected" if state.endswith("REJECTED") else
+                      "done" if state.endswith(("_FILLED", "CANCELED", "EXPIRED")) and "PARTIALLY" not in state
+                      else "open")
+        return o
+
+    def order(self, oid, base=None):
+        return self.read_order(self.ask(self.api.orders.retrieve, oid)["order"], base)
+
+    def cancel(self, o):
+        """Cancel, then wait until the exchange says the order is finished."""
+        try:
+            self.ask(self.api.orders.cancel, o["id"], {"marketSlug": o["slug"]})
+        except Refused:
+            pass                                      # it may have just filled, so look
+        end = time.monotonic() + 4
+        while time.monotonic() < end:
+            got = self.order(o["id"], o)
+            if got["state"] != "open":
+                return got
+            time.sleep(0.15)
+        raise Refused("Polymarket US hasn't confirmed the cancel yet. Try again in a moment.")
+
+    def account(self):
+        b = self.ask(self.api.account.balances)["balances"]
+        cash = float((b[0] if b else {}).get("buyingPower") or 0)
+        held, cursor = {}, None
+        for _ in range(20):
+            d = self.ask(self.api.portfolio.positions, {"limit": 100, **({"cursor": cursor} if cursor else {})})
+            for slug, p in (d.get("positions") or {}).items():
+                net = float(p.get("netPositionDecimal") or p.get("netPosition") or 0)
+                size = lots(abs(net))
+                if size and not p.get("expired") and "-updown-" in slug:
+                    cost = cents(p.get("cost"))
+                    held[slug] = {"side": "UP" if net > 0 else "DOWN", "size": size,
+                                  "entry": abs(cost) / size * 100 if cost else None}
+            cursor = d.get("nextCursor")
+            if d.get("eof", True) or not cursor:
+                break
+        orders = [self.read_order(x) for x in self.ask(self.api.orders.list).get("orders") or []
+                  if "-updown-" in (x.get("marketSlug") or "")]
+        return {"cash": cash, "held": held, "orders": [o for o in orders if o["state"] == "open"]}
+
+
+class Practice:
+    """Fake money against the prices on screen."""
+    name = "practice"
+
+    def __init__(self, saved, book_of, rate_of):
+        self.book_of, self.rate_of = book_of, rate_of
+        self.lock = threading.RLock()
+        self.cash = saved.get("cash", 1000.0)
+        self.held = saved.get("held", {})
+        self.orders = saved.get("orders", {})
+
+    def dump(self):
+        with self.lock:
+            keep = {k: o for k, o in self.orders.items() if o["state"] == "open"}
+            return {"cash": self.cash, "held": dict(self.held), "orders": keep}
+
+    def reserved(self):
+        return sum((o["size"] - o["filled"]) * o["price"] / 1e4 for o in self.orders.values()
+                   if o["state"] == "open" and o["action"] == "BUY")
+
+    def fill(self, o, price, size, rate):
+        sign = -1 if o["action"] == "BUY" else 1
+        self.cash += sign * size * price / 1e4 - round(fee_dollars(price, size, rate), 2)
+        h = self.held.get(o["slug"], {"side": o["side"], "size": 0, "entry": 0})
+        if sign < 0:
+            h["entry"] = (h["entry"] * h["size"] + price * size) / (h["size"] + size)
+            h["size"] += size
+            self.held[o["slug"]] = h
+        else:
+            h["size"] -= size
+            if h["size"] <= 0:
+                self.held.pop(o["slug"], None)
+        o["avg"] = ((o["avg"] or 0) * o["filled"] + price * size) / (o["filled"] + size)
+        o["filled"] += size
+        if o["filled"] >= o["size"]:
+            o["state"] = "done"
+
+    def match(self, o, resting):
+        book = self.book_of(o["slug"])
+        if not book or not book["open"]:
+            return
+        asks, bids = view(book, o["side"])
+        buy = o["action"] == "BUY"
+        for price, size in asks if buy else bids:
+            if o["state"] != "open" or (price > o["price"] if buy else price < o["price"]):
+                break
+            size = min(size, o["size"] - o["filled"])
+            if not buy:
+                size = min(size, self.held.get(o["slug"], {}).get("size", 0))
+            if size > 0:
+                self.fill(o, o["price"] if resting else price, size, 0 if resting else self.rate_of(o["slug"]))
+
+    def submit(self, slug, side, action, price, size, now, auto=False):
+        with self.lock:
+            h = self.held.get(slug)
+            if action == "BUY" and size * price / 1e4 > self.cash - self.reserved() + 1e-9:
+                raise Refused("Not enough practice cash.")
+            if action == "SELL" and (not h or h["side"] != side or h["size"] < size):
+                raise Refused("You don't hold that many.")
+            o = {"id": uuid.uuid4().hex, "slug": slug, "side": side, "action": action, "price": price,
+                 "size": size, "filled": 0, "avg": None, "state": "open", "why": None}
+            self.match(o, False)
+            if now and o["state"] == "open":
+                o["state"] = "done"
+            self.orders[o["id"]] = o
+            return dict(o)
+
+    def order(self, oid, base=None):
+        with self.lock:
+            if oid not in self.orders:
+                raise Refused("That order is gone.")
+            return dict(self.orders[oid])
+
+    def cancel(self, o):
+        with self.lock:
+            got = self.orders.get(o["id"])
+            if not got:
+                raise Refused("That order is gone.")
+            if got["state"] == "open":
+                got["state"] = "done"
+            return dict(got)
+
+    def account(self):
+        with self.lock:
+            for o in self.orders.values():
+                if o["state"] == "open":
+                    self.match(o, True)
+            return {"cash": self.cash - self.reserved(), "held": {k: dict(v) for k, v in self.held.items()},
+                    "orders": [dict(o) for o in self.orders.values() if o["state"] == "open"]}
+
+    def settle(self, slug, up):
+        """Pay out a finished market. Returns (side, lots, cents paid) or None."""
+        with self.lock:
+            for o in self.orders.values():
+                if o["slug"] == slug and o["state"] == "open":
+                    o["state"] = "done"
+            h = self.held.pop(slug, None)
+            if not h:
+                return None
+            pays = up if h["side"] == "UP" else 100 - up
+            self.cash += h["size"] * pays / 1e4
+            return h["side"], h["size"], pays, h["entry"]
+
+
+# ------------------------------------------------------------------ the trader
+
+class Trader:
+    def __init__(self, public=None, threads=True):
+        self.public = public or Public()
+        self.settings = {**DEFAULTS, **read_json(DATA / "settings.json", {})}
+        self.asset, self.minutes = "BTC", 5
+        self.market, self.next = None, None
+        self.rates = {}
+        self.books = {}                  # slug -> book
+        self.book_at = {}                # slug -> clock time it arrived
+        self.points = {}                 # slug -> deque of (time, Up mid price)
+        self.seeded = set()
+        self.coin = {a: deque(maxlen=60000) for a in ASSETS}
+        self.coin_id = dict.fromkeys(ASSETS, 0)
+        self.candle_cache = {}
+        self.stream = None
+        self.key_name = None
+        saved = read_json(DATA / "practice.json", {})
+        self.practice = Practice(saved, self.books.get, lambda s: self.rates.get(s, FEE))
+        self.real = None
+        self.mode = "practice"
+        self.acct = {}                   # mode -> last account answer
+        self.acct_error = None
+        self.tracks = {m: read_json(DATA / ("tracks-%s.json" % m), []) for m in ("practice", "real")}
+        self.entries = {m: read_json(DATA / ("entries-%s.json" % m), {}) for m in ("practice", "real")}
+        self.log = {m: read_json(DATA / ("history-%s.json" % m), []) for m in ("practice", "real")}
+        self.orders_sent = 0             # an account answer from before the latest order is thrown away
+        self.unsure_at = 0.0
+        self.unsure = False              # an order's outcome is unknown: no buys until the account is re-read
+        self.lock = threading.RLock()    # one order action at a time
+        self.busy = threading.Lock()
+        self.seen_clicks = deque(maxlen=200)
+        self.site_lock = threading.Lock()
+        self.site_spent = read_json(DATA / "website.json", {})
+        self.error = None
+        self.asked = {}
+        if threads:
+            key = read_json(DATA / "key.json", None)
+            if key:
+                try:
+                    self.connect(key["key_id"], key["secret"], False)
+                except (Refused, KeyError) as e:
+                    self.acct_error = "Your saved key didn't connect. %s" % e
+            for job, wait in ((self.watch_market, 0.5), (self.watch_books, 0.5), (self.watch_coin, 1),
+                              (self.watch_account, 1), (self.watch_results, 5)):
+                threading.Thread(target=self.forever, args=(job, wait), daemon=True).start()
+
+    @staticmethod
+    def forever(job, wait):
+        while True:
+            try:
+                job()
+            except Exception as e:
+                if os.environ.get("UST_DEBUG"):
+                    import traceback
+                    traceback.print_exc()
+                else:
+                    print("%s: %s" % (job.__name__, type(e).__name__))
+                time.sleep(1)
+            time.sleep(wait)
+
+    @property
+    def broker(self):
+        return self.real if self.mode == "real" else self.practice
+
+    # ---- background jobs
+
+    def watch_market(self):
+        now = self.public.now()
+        asset, span = self.asset, self.minutes * 60
+        start = int(now // span * span)
+        m = self.market
+        try:
+            if not m or (m["asset"], m["minutes"], m["start"]) != (asset, self.minutes, start):
+                n = self.next
+                if n and (n["asset"], n["minutes"], n["start"]) == (asset, self.minutes, start):
+                    m = n
+                else:
+                    m = self.public.market(asset, self.minutes, start)
+            elif m["beat"] is None and time.monotonic() - self.asked.get("beat", 0) > 5:
+                self.asked["beat"] = time.monotonic()
+                m = self.public.market(asset, self.minutes, start)
+            if (asset, span) == (self.asset, self.minutes * 60):
+                self.market = m
+                self.rates[m["slug"]] = m["rate"]
+                self.want()
+            if start + span - now < 60 and (not self.next or self.next["start"] != start + span
+                                            or self.next["asset"] != asset or self.next["minutes"] * 60 != span):
+                self.next = self.public.market(asset, self.minutes, start + span)
+                self.rates[self.next["slug"]] = self.next["rate"]
+                self.want()
+            self.error = None
+        except Exception:
+            self.error = "Can't load the current %s market. Trying again." % asset
+            raise
+
+    def slugs(self):
+        out = {m["slug"] for m in (self.market, self.next) if m}
+        for a in self.acct.values():
+            out |= {s for s in a["held"] if self.end_of(s) > self.public.now()}
+            out |= {o["slug"] for o in a["orders"] if self.end_of(o["slug"]) > self.public.now()}
+        return out
+
+    @staticmethod
+    def end_of(slug):
+        f = re.search(r"-updown-(\d+)m-(\d{4}-\d\d-\d\d-\d{4})z$", slug)
+        if not f:
+            return 0
+        return datetime.strptime(f[2], "%Y-%m-%d-%H%M").replace(tzinfo=timezone.utc).timestamp() + int(f[1]) * 60
+
+    def want(self):
+        if self.stream:
+            self.stream.wanted = self.slugs()
+
+    def on_book(self, slug, book):
+        old = self.books.get(slug)
+        if old and old["time"] and book["time"] and book["time"] < old["time"]:
+            return
+        self.books[slug], self.book_at[slug] = book, time.monotonic()
+        if book["bids"] and book["offers"]:
+            mid = (book["bids"][0][0] + book["offers"][0][0]) / 2
+            self.points.setdefault(slug, deque(maxlen=20000)).append((self.public.now(), mid))
+
+    def live(self, slug):
+        return bool(self.stream and self.stream.live(slug))
+
+    def watch_books(self):
+        """Without a key, practice prices come from the public price history."""
+        self.want()
+        for slug in self.slugs():
+            opens = self.end_of(slug) - int(re.search(r"-(\d+)m-", slug)[1]) * 60
+            if self.live(slug) or self.public.now() < opens + 1 or time.monotonic() - self.asked.get(slug, 0) < 2:
+                continue
+            self.asked[slug] = time.monotonic()
+            try:
+                self.on_book(slug, self.public.quote(slug, opens, self.end_of(slug)))
+            except Exception:
+                pass                         # the page says when prices are missing or old
+        for slug in [s for s in self.books if self.end_of(s) < self.public.now() - 1800]:
+            for d in (self.books, self.book_at, self.points, self.asked):
+                d.pop(slug, None)
+        m = self.market
+        if m and m["slug"] not in self.seeded:
+            self.seeded.add(m["slug"])
+            if self.public.now() - m["start"] > 60:
+                now = self.public.now()
+                first = (self.points.get(m["slug"]) or [(now, 0)])[0][0]
+                old = [x for x in self.public.past_prices(m, now) if m["start"] <= x[0] < first]
+                self.points[m["slug"]] = deque(old + list(self.points.get(m["slug"], [])), maxlen=20000)
+
+    def watch_coin(self):
+        a = self.asset
+        rows = self.public.coin_trades(a, 100 if self.coin_id[a] else 1000)
+        if self.coin_id[a] and rows and rows[0][0] > self.coin_id[a] + 1:
+            rows = self.public.coin_trades(a, 1000)
+        for i, t, p, _ in rows:
+            if i > self.coin_id[a]:
+                self.coin[a].append((t, p))
+                self.coin_id[a] = i
+
+    def watch_account(self):
+        for mode, broker in (("practice", self.practice), ("real", self.real)):
+            if not broker:
+                continue
+            try:
+                self.protect(mode)
+                self.refresh(mode)
+                if mode == "real":
+                    self.acct_error = None
+            except Refused as e:
+                self.acct_error = str(e)
+        write_json(DATA / "practice.json", self.practice.dump())
+
+    def refresh(self, mode=None):
+        mode = mode or self.mode
+        broker = self.real if mode == "real" else self.practice
+        if not broker:
+            raise Refused("Connect your account first.")
+        before = self.orders_sent
+        a = broker.account()                 # not under the lock, so a click never waits for it
+        with self.lock:
+            same = broker is (self.real if mode == "real" else self.practice)
+            if same and before == self.orders_sent:
+                self.acct[mode] = a
+                if mode == "real" and time.monotonic() - self.unsure_at > 5:
+                    self.unsure = False
+            return a
+
+    def watch_results(self):
+        """Practice trades that ran to the end are paid by Polymarket's published result."""
+        for slug, h in list(self.practice.held.items()):
+            end = self.end_of(slug)
+            # Asking too early makes "not found" stick for minutes, so wait and ask slowly.
+            if self.public.now() < end + 75 or time.monotonic() - self.asked.get("r" + slug, -99) < 45:
+                continue
+            self.asked["r" + slug] = time.monotonic()
+            up = self.public.result(slug)
+            if up is not None:
+                with self.lock:
+                    got = self.practice.settle(slug, up)
+                    if got:
+                        side, size, pays, entry = got
+                        self.note("practice", "Result", slug, side, size, pays, (pays - entry) * size / 1e4)
+
+    # ---- take profit
+
+    def track(self, mode, o, tp):
+        t = {"id": o["id"], "slug": o["slug"], "side": o["side"], "action": o["action"], "price": o["price"],
+             "size": o["size"], "tp": tp, "covered": 0, "logged": 0, "value": 0.0, "tries": 0, "end": self.end_of(o["slug"])}
+        self.tracks[mode].append(t)
+        self.save_tracks(mode)
+        return t
+
+    def save_tracks(self, mode):
+        write_json(DATA / ("tracks-%s.json" % mode), self.tracks[mode])
+
+    def follow(self, mode, t, o):
+        """Take in an order's latest state: write down new fills and cover them with a take profit."""
+        broker = self.real if mode == "real" else self.practice
+        new = o["filled"] - t["logged"]
+        if new > 0:
+            value = o["filled"] * (o["avg"] or o["price"])
+            price = (value - t["value"]) / new          # price of just the new part
+            t["logged"], t["value"] = o["filled"], value
+            key = t["slug"] + t["side"]
+            mine = self.entries[mode].setdefault(key, [0, 0.0])
+            if t["action"] == "BUY":
+                mine[0] += new
+                mine[1] += new * price
+                self.note(mode, "Buy", t["slug"], t["side"], new, price)
+            else:
+                entry = mine[1] / mine[0] if mine[0] else None
+                self.note(mode, "Take profit" if t.get("is_tp") else "Sell", t["slug"], t["side"], new, price,
+                          None if entry is None else (price - entry) * new / 1e4)
+                if mine[0]:
+                    mine[1] -= mine[1] / mine[0] * min(new, mine[0])
+                    mine[0] = max(0, mine[0] - new)
+        need = o["filled"] - t["covered"]
+        warn = None
+        if t["action"] == "BUY" and t["tp"] and need > 0:
+            goal = min(99, math.ceil((o["avg"] or o["price"]) + t["tp"] - 1e-6))
+            self.save_tracks(mode)
+            try:
+                self.orders_sent += 1
+                tp = broker.submit(t["slug"], t["side"], "SELL", goal, need, False, auto=True)
+                if tp["state"] == "rejected":
+                    raise Refused(tp["why"])
+                t["covered"] += need
+                mine = self.track(mode, tp, None)
+                mine["is_tp"] = True
+                self.follow(mode, mine, tp)
+            except Refused as e:
+                t["tries"] += 1
+                if t["tries"] >= 4:
+                    t["covered"] += need
+                    warn = "No take profit is set on %s: %s" % (t["side"].title(), e)
+            except Unknown:
+                t["covered"] += need                    # it may be there, so never send a second one
+                warn = "Polymarket US didn't confirm the take profit. Check your open orders."
+        if new > 0:
+            self.entries[mode] = {k: v for k, v in self.entries[mode].items()
+                                  if self.end_of(re.sub("(UP|DOWN)$", "", k)) > self.public.now() - 7200}
+            write_json(DATA / ("entries-%s.json" % mode), self.entries[mode])
+        done = o["state"] != "open" and (t["covered"] >= o["filled"] or not t["tp"] or t["action"] == "SELL")
+        if done and t in self.tracks[mode]:
+            self.tracks[mode].remove(t)
+        self.save_tracks(mode)
+        if warn:
+            self.note(mode, warn)
+        return warn
+
+    def protect(self, mode):
+        """Follow orders that are still working, once a second."""
+        broker = self.real if mode == "real" else self.practice
+        for t in list(self.tracks[mode]):
+            o = None
+            if self.public.now() <= t["end"] + 120:
+                try:
+                    o = broker.order(t["id"], t)
+                except Refused:
+                    continue
+            with self.lock:
+                if t not in self.tracks[mode]:
+                    continue
+                if o:
+                    self.follow(mode, t, o)
+                else:
+                    self.tracks[mode].remove(t)
+                    self.save_tracks(mode)
+
+    def note(self, mode, what, slug=None, side=None, size=None, price=None, gain=None):
+        self.log[mode].append({"t": time.time(), "what": what, "slug": slug, "side": side,
+                               "size": size, "price": price, "gain": gain})
+        del self.log[mode][:-500]
+        write_json(DATA / ("history-%s.json" % mode), self.log[mode])
+
+    # ---- clicks
+
+    def usable(self, slug):
+        """The book to trade on, or a refusal."""
+        if self.mode == "real" and not self.live(slug):
+            raise Refused("Live prices aren't connected, so nothing was sent.")
+        book = self.books.get(slug)
+        if not book:
+            raise Refused("Prices haven't loaded yet, so nothing was sent.")
+        if not book["open"] or self.public.now() >= self.end_of(slug):
+            raise Refused("This market isn't open for trading.")
+        return book
+
+    def click(self, d, act):
+        """Runs one order click at a time and ignores the same click arriving twice."""
+        cid = str(d.get("click") or "")
+        if not cid or cid in self.seen_clicks:
+            raise Refused("That click was already handled.")
+        if d.get("mode") != self.mode:
+            raise Refused("The page was out of date, so nothing was sent.")
+        if not self.busy.acquire(blocking=False):
+            raise Refused("Your last order is still being sent.")
+        try:
+            self.seen_clicks.append(cid)
+            with self.lock:
+                return act(d)
+        finally:
+            self.busy.release()
+
+    def buy(self, d):
+        s, m = self.settings, self.market
+        slug, side = d.get("slug"), d.get("side")
+        if side not in ("UP", "DOWN"):
+            raise Refused("Choose Up or Down.")
+        if not m or slug != m["slug"]:
+            raise Refused("A new market just started, so nothing was sent. Check the price and click again.")
+        total = round(float(d.get("total") or 0), 2)
+        if not math.isfinite(total) or total <= 0:
+            raise Refused("Add an amount first.")
+        if total > s["max_order"]:
+            raise Refused("That is over your $%g limit for one order. You can change it in Settings." % s["max_order"])
+        if self.mode == "real" and self.unsure:
+            raise Refused("Waiting to hear what happened to your last order.")
+        book = self.usable(slug)
+        a = self.acct.get(self.mode)
+        if not a:
+            raise Refused("Your account hasn't loaded yet.")
+        if total > a["cash"] + 1e-9:
+            raise Refused("You have $%.2f available." % a["cash"])
+        held = a["held"].get(slug)
+        if held and held["side"] != side:
+            raise Refused("You hold %s in this market. Sell it before buying %s." % (
+                held["side"].title(), side.title()))
+        asks, _ = view(book, side)
+        limit = d.get("kind") == "limit"
+        if limit:
+            cap = int(d.get("limit") or 0)
+            if not 1 <= cap <= 99:
+                raise Refused("Set a limit price from 1 to 99 cents.")
+        else:
+            seen = float(d.get("seen") or 0)
+            if not asks:
+                raise Refused("Nobody is selling %s right now." % side.title())
+            cap = min(99, int(seen + s["slip"]))
+            if asks[0][0] > cap:
+                raise Refused("The price moved to %d¢, so nothing was bought." % asks[0][0])
+        mine = [o["price"] for o in a["orders"] if o["slug"] == slug and o["side"] == side and o["action"] == "SELL"]
+        if mine and cap >= min(mine):
+            cap = math.ceil(min(mine)) - 1             # never trade with your own take profit
+            if not limit and (not asks or asks[0][0] > cap):
+                raise Refused("Your own take profit at %d¢ is in the way of this buy." % min(mine))
+        size = lots_for(total, cap, m["rate"])
+        if size < m["min"]:
+            raise Refused("That amount is too small.")
+        tp = int(s["tp"]) if s["tp_on"] else None
+        return self.send(slug, side, "BUY", cap, size, not limit, tp)
+
+    def send(self, slug, side, action, price, size, now, tp=None):
+        mode = self.mode
+        self.orders_sent += 1
+        try:
+            o = self.broker.submit(slug, side, action, price, size, now)
+        except Unknown:
+            self.unsure, self.unsure_at = mode == "real", time.monotonic()
+            self.note(mode, "No clear answer to a %s. Check your positions." % action.lower())
+            raise Refused("Polymarket US didn't answer clearly, so the order may or may not have gone through. "
+                          "It was not sent again. Check your positions below before you click again.")
+        if o["state"] == "rejected":
+            raise Refused("Polymarket US rejected the order: %s" % o["why"])
+        warn = self.follow(mode, self.track(mode, o, tp), o)
+        try:
+            self.refresh(mode)
+        except Refused:
+            pass
+        word = "Bought" if action == "BUY" else "Sold"
+        if o["filled"]:
+            text = "%s %s %s at %.1f¢" % (word, amount(o["filled"]), side.title(), o["avg"] or price)
+            if o["filled"] < size and now:
+                text += ". The rest didn't fill"
+            elif o["state"] == "open":
+                text += ". The rest is waiting"
+        elif now:
+            raise Refused("The price moved before the order arrived, so nothing was %s." % word.lower())
+        else:
+            text = "Limit order placed: %s %s at %d¢" % (amount(size), side.title(), price)
+        return {"text": text + ".", "warn": warn}
+
+    def clear_sells(self, slug, side):
+        """Cancel resting sells so the contracts are free. Returns how many sold meanwhile."""
+        a, sold = self.refresh(), 0
+        for o in a["orders"]:
+            if o["slug"] == slug and o["side"] == side and o["action"] == "SELL":
+                self.orders_sent += 1
+                got = self.broker.cancel(o)
+                sold += max(0, got["filled"] - o["filled"])
+                for t in [t for t in self.tracks[self.mode] if t["id"] == o["id"]]:
+                    self.follow(self.mode, t, got)
+        return a, sold
+
+    def holding(self, d):
+        slug = d.get("slug")
+        a = self.acct.get(self.mode) or self.refresh()
+        h = a["held"].get(slug)
+        if not h or h["side"] != d.get("side"):
+            raise Refused("That position is already closed.")
+        return slug, h
+
+    def freed(self, slug, side):
+        before, sold = self.clear_sells(slug, side)
+        size = before["held"].get(slug, {}).get("size", 0) - sold
+        now = self.refresh()["held"].get(slug)
+        size = min(size, now["size"]) if now and now["side"] == side else 0
+        if size <= 0:
+            raise Refused("Your take profit already sold it.")
+        return size
+
+    def sell(self, d):
+        slug, h = self.holding(d)
+        side = h["side"]
+        _, bids = view(self.usable(slug), side)
+        if not bids:
+            raise Refused("Nobody is buying %s right now, so your take profit was left in place." % side.title())
+        floor = max(1, math.ceil(float(d.get("seen") or 0) - self.settings["slip"]))
+        if bids[0][0] < floor:
+            raise Refused("The price dropped to %d¢, so nothing was sold. Click again to accept it." % bids[0][0])
+        share = min(1.0, max(0.01, float(d.get("share") or 1)))
+        want = max(1, int(h["size"] * share))
+        had = next((o["price"] for o in (self.acct[self.mode]["orders"]) if o["slug"] == slug
+                    and o["side"] == side and o["action"] == "SELL"), None)
+        size = min(want, self.freed(slug, side))
+        try:
+            out = self.send(slug, side, "SELL", floor, size, True)
+        except Refused as e:
+            text = str(e)
+            if had:
+                # Put the take profit back, unless the sell may have gone through.
+                try:
+                    if self.unsure:
+                        raise Refused("")
+                    self.place_tp(slug, side, int(had), self.refresh()["held"][slug]["size"])
+                    text += " Your take profit is back in place."
+                except (Refused, KeyError):
+                    text += " Your take profit was taken off."
+            raise Refused(text)
+        left = self.acct[self.mode]["held"].get(slug)
+        if left and had:
+            try:
+                self.place_tp(slug, side, int(had), left["size"])
+            except Refused as e:
+                out["warn"] = "%s left with no take profit. %s" % (amount(left["size"]), e)
+        return out
+
+    def place_tp(self, slug, side, price, size):
+        self.orders_sent += 1
+        try:
+            o = self.broker.submit(slug, side, "SELL", price, size, False, auto=True)
+        except Unknown:
+            self.unsure, self.unsure_at = self.mode == "real", time.monotonic()
+            raise Refused("Polymarket US didn't confirm the take profit. Check your open orders.")
+        if o["state"] == "rejected":
+            raise Refused("The take profit was rejected: %s" % o["why"])
+        t = self.track(self.mode, o, None)
+        t["is_tp"] = True
+        self.follow(self.mode, t, o)
+        self.refresh()
+
+    def set_tp(self, d):
+        slug, h = self.holding(d)
+        price = d.get("price")
+        if price is not None and not 1 <= int(price) <= 99:
+            raise Refused("Set a price from 1 to 99 cents.")
+        self.usable(slug)
+        size = self.freed(slug, h["side"])
+        if price is None:
+            self.refresh()
+            return {"text": "Take profit removed."}
+        self.place_tp(slug, h["side"], int(price), size)
+        return {"text": "Take profit set at %d¢ for %s %s." % (int(price), amount(size), h["side"].title())}
+
+    def cancel(self, d):
+        a = self.refresh()
+        o = next((o for o in a["orders"] if o["id"] == d.get("id")), None)
+        if not o:
+            raise Refused("That order is already finished.")
+        self.orders_sent += 1
+        got = self.broker.cancel(o)
+        for t in [t for t in self.tracks[self.mode] if t["id"] == o["id"]]:
+            self.follow(self.mode, t, got)
+        self.refresh()
+        return {"text": "Order canceled."}
+
+    # ---- account and settings
+
+    def connect(self, key_id, secret, remember):
+        key_id, secret = str(key_id or "").strip(), "".join(str(secret or "").split())
+        try:
+            if len(base64.b64decode(secret, validate=True)) not in (32, 64) or not key_id:
+                raise ValueError
+        except ValueError:
+            raise Refused("That doesn't look like a full key. Copy the Key ID and the Secret Key again.")
+        real = Real(key_id, secret)
+        first = real.account()                         # proves the key works, changes nothing
+        with self.lock:
+            self.disconnect()
+            self.real, self.acct["real"] = real, first
+            self.key_name = key_id[-4:]
+            self.stream = Stream(key_id, secret, self.on_book)
+            self.acct_error = None
+            self.want()
+        if remember:
+            write_json(DATA / "key.json", {"key_id": key_id, "secret": secret}, private=True)
+        return {"text": "Connected."}
+
+    def disconnect(self):
+        self.mode = "practice"
+        if self.stream:
+            self.stream.close()
+        self.stream = self.real = self.key_name = None
+        self.acct.pop("real", None)
+        self.unsure = False
+
+    def set_mode(self, d):
+        with self.lock:
+            if d.get("mode") == "real":
+                if not self.real:
+                    raise Refused("Connect your Polymarket US key first.")
+                if d.get("agree") is not True:
+                    raise Refused("Confirm first.")
+                self.mode = "real"
+                self.refresh()
+            else:
+                self.mode = "practice"
+        return {}
+
+    def save_settings(self, d):
+        s = dict(self.settings)
+        try:
+            for k in ("one_click", "keep_total", "tp_on", "site"):
+                if k in d:
+                    s[k] = d[k] is True
+            if "sizes" in d:
+                sizes = [round(float(x), 2) for x in d["sizes"]]
+                if len(sizes) != 3 or not all(0.01 <= x <= 100000 for x in sizes):
+                    raise ValueError
+                s["sizes"] = sizes
+            for k, low, high in (("tp", 1, 98), ("slip", 0, 10)):
+                if k in d:
+                    s[k] = int(d[k])
+                    if not low <= s[k] <= high:
+                        raise ValueError
+            for k in ("max_order", "site_day"):
+                if k in d:
+                    s[k] = round(float(d[k]), 2)
+                    if not 1 <= s[k] <= 100000:
+                        raise ValueError
+        except (TypeError, ValueError):
+            raise Refused("Check those numbers and try again.")
+        self.settings = s
+        write_json(DATA / "settings.json", s)
+        return {"text": "Saved."}
+
+    def pick(self, d):
+        if d.get("asset") not in ASSETS or d.get("minutes") not in WINDOWS:
+            raise Refused("Unknown market.")
+        self.asset, self.minutes = d["asset"], d["minutes"]
+        self.market = self.next = None
+        return {}
+
+    def from_site(self, path, d):
+        """What the website may ask for. It can trade inside your limits. It can't touch the key,
+        turn on real money, or change the limits."""
+        if path not in SITE_PATHS:
+            raise Refused("Do that in the KEX-FTP Trader page on your computer.")
+        if path == "/api/settings" and not set(d) <= SITE_SETTINGS:
+            raise Refused("Change that in the KEX-FTP Trader page on your computer.")
+        if path == "/api/buy" and d.get("kind") not in (None, "market"):
+            raise Refused("Place limit orders in the KEX-FTP Trader page on your computer.")
+        if path != "/api/buy":
+            return self.action(path, d)
+        with self.site_lock:
+            try:
+                total = float(d.get("total") or 0)
+            except (TypeError, ValueError):
+                raise Refused("Add an amount first.")
+            mode, today = self.mode, time.strftime("%Y-%m-%d")
+            spent = self.site_spent.get(mode) or {}
+            used = spent.get("sum", 0) if spent.get("day") == today else 0
+            if not math.isfinite(total) or used + total > self.settings["site_day"] + 1e-9:
+                raise Refused("That would pass your $%g daily limit for buys from the website. $%.2f is used today. "
+                              "You can change it in the KEX-FTP Trader page on your computer." % (
+                                  self.settings["site_day"], used))
+            # Counted before sending, and given back only when it is certain nothing was bought.
+            self.site_spent[mode] = {"day": today, "sum": round(used + total, 2)}
+            write_json(DATA / "website.json", self.site_spent)
+            try:
+                return self.action(path, d)
+            except Refused:
+                if not self.unsure:
+                    self.site_spent[mode] = {"day": today, "sum": used}
+                    write_json(DATA / "website.json", self.site_spent)
+                raise
+
+    def action(self, path, d):
+        jobs = {"/api/buy": self.buy, "/api/sell": self.sell, "/api/tp": self.set_tp, "/api/cancel": self.cancel}
+        if path in jobs:
+            return self.click(d, jobs[path])
+        if path == "/api/key":
+            return self.connect(d.get("key_id"), d.get("secret"), d.get("remember") is True)
+        if path == "/api/forget":
+            with self.lock:
+                self.disconnect()
+                (DATA / "key.json").unlink(missing_ok=True)
+            return {"text": "Key removed from this computer."}
+        if path == "/api/mode":
+            return self.set_mode(d)
+        if path == "/api/settings":
+            return self.save_settings(d)
+        if path == "/api/pick":
+            return self.pick(d)
+        raise Refused("Unknown request.")
+
+    # ---- what the page shows
+
+    def entry(self, mode, slug, h):
+        """Your entry price: from orders placed here when they explain the whole position."""
+        mine = self.entries[mode].get(slug + h["side"])
+        if mine and mine[0] == h["size"]:
+            return mine[1] / mine[0]
+        return h["entry"]
+
+    def state(self):
+        now, m, mode = self.public.now(), self.market, self.mode
+        a = self.acct.get(mode) or {"cash": None, "held": {}, "orders": []}
+        out = {"now": now, "mode": mode, "asset": self.asset, "minutes": self.minutes, "settings": self.settings,
+               "key": self.key_name, "saved": (DATA / "key.json").exists(), "cash": a["cash"],
+               "error": self.error, "acct_error": self.acct_error if self.key_name or self.acct_error else None,
+               "stream_error": self.stream.error if self.stream else None, "unsure": self.unsure,
+               "history": self.log[mode][-100:][::-1], "market": None, "book": None}
+        coin = self.coin[self.asset]
+        out["spot"] = coin[-1][1] if coin else None
+        if m:
+            out["market"] = {k: m[k] for k in ("slug", "asset", "minutes", "start", "end", "beat", "rate")}
+            b = self.books.get(m["slug"])
+            if b:
+                out["book"] = {"bids": b["bids"][:7], "offers": b["offers"][:7], "open": b["open"],
+                               "live": self.live(m["slug"]),
+                               "age": max(0, now - b["time"]) if b["time"] else None}
+        rows = []
+        for slug, h in a["held"].items():
+            b, end = self.books.get(slug), self.end_of(slug)
+            bids = view(b, h["side"])[1] if b and end > now else []
+            tps = [o for o in a["orders"] if o["slug"] == slug and o["side"] == h["side"] and o["action"] == "SELL"]
+            rows.append({"slug": slug, "side": h["side"], "size": h["size"], "entry": self.entry(mode, slug, h),
+                         "bid": bids[0][0] if bids else None, "end": end,
+                         "tp": sorted({o["price"] for o in tps}),
+                         "tp_size": sum(o["size"] - o["filled"] for o in tps)})
+        out["held"] = sorted(rows, key=lambda r: r["end"])
+        out["orders"] = a["orders"]
+        return out
+
+    def candles(self, what, size):
+        if what in ("UP", "DOWN"):
+            if size not in (5, 15, 60):
+                raise Refused("Unknown candle size.")
+            m = self.market
+            pts = list(self.points.get(m["slug"], ())) if m else []
+            return bars([(t, p if what == "UP" else 100 - p) for t, p in pts], size)
+        if size in (5, 15):
+            return bars(list(self.coin[self.asset]), size)[-400:]
+        if size not in (60, 300, 900):
+            raise Refused("Unknown candle size.")
+        key = (self.asset, size)
+        at, rows = self.candle_cache.get(key, (-99, []))
+        if time.monotonic() - at > 3:
+            rows = self.public.coin_candles(*key)
+            self.candle_cache[key] = (time.monotonic(), rows)
+        rows = [list(r) for r in rows]
+        coin = self.coin[self.asset]
+        if rows and coin and coin[-1][0] >= rows[-1][0]:
+            k, p = int(coin[-1][0] // size * size), coin[-1][1]
+            if k > rows[-1][0]:
+                rows.append([k, p, p, p, p])
+            rows[-1][2:] = [max(rows[-1][2], p), min(rows[-1][3], p), p]
+        return rows
+
+
+def amount(size):
+    return ("%.2f" % (size / 100)).rstrip("0").rstrip(".")
+
+
+# ------------------------------------------------------------------ the page
+
+def handler(trader, port):
+    hosts = {"127.0.0.1:%d" % port, "localhost:%d" % port}
+
+    class H(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"          # keeps the connection open, so clicks arrive sooner
+
+        def log_message(self, *a):
+            pass
+
+        def reply(self, code, body, kind="application/json"):
+            if not isinstance(body, bytes):
+                body = json.dumps(body).encode()
+            self.send_response(code)
+            for k, v in (("Content-Type", kind), ("Content-Length", str(len(body))), ("Cache-Control", "no-store"),
+                         ("X-Frame-Options", "DENY"), ("X-Content-Type-Options", "nosniff"),
+                         ("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; "
+                          "script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'")):
+                self.send_header(k, v)
+            if self.headers.get("Origin") == SITE:
+                self.send_header("Access-Control-Allow-Origin", SITE)
+                self.send_header("Vary", "Origin")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def site(self):
+            """True for the KEX-FTP website, False for this app's own page, None for anything else.
+            Browsers set Origin themselves, so another website can't pretend to be this one."""
+            if self.headers.get("Host") not in hosts:
+                return None
+            origin = self.headers.get("Origin")
+            if origin == SITE:
+                return True
+            if origin is None:
+                return False if self.command == "GET" and self.headers.get("Sec-Fetch-Site") in (
+                    None, "none", "same-origin") else None
+            return False if origin.startswith("http://") and origin[7:] in hosts else None
+
+        def do_OPTIONS(self):
+            if not self.site():
+                return self.reply(403, {"error": "Blocked."})
+            self.send_response(204)
+            for k, v in (("Access-Control-Allow-Origin", SITE), ("Vary", "Origin"), ("Content-Length", "0"),
+                         ("Access-Control-Allow-Methods", "GET, POST"), ("Access-Control-Allow-Headers", "Content-Type"),
+                         ("Access-Control-Allow-Private-Network", "true"), ("Access-Control-Max-Age", "600")):
+                self.send_header(k, v)
+            self.end_headers()
+
+        def do_GET(self):
+            site = self.site()
+            if site is None:
+                return self.reply(403, {"error": "Blocked."})
+            if site:
+                if self.path != "/api/state":
+                    return self.reply(404, {"error": "Not found."})
+                if not trader.settings["site"]:
+                    return self.reply(403, {"error": "Not allowed yet.", "allow": False})
+                return self.reply(200, trader.state())
+            if self.path == "/":
+                return self.reply(200, (HERE / "page.html").read_bytes(), "text/html; charset=utf-8")
+            if self.path == "/api/state":
+                return self.reply(200, trader.state())
+            f = re.fullmatch(r"/api/candles\?of=(COIN|UP|DOWN)&size=(\d+)", self.path)
+            if f:
+                try:
+                    return self.reply(200, trader.candles(f[1], int(f[2])))
+                except Refused as e:
+                    return self.reply(400, {"error": str(e)})
+                except Exception:
+                    return self.reply(502, {"error": "Can't load candles right now."})
+            self.reply(404, {"error": "Not found."})
+
+        def do_POST(self):
+            # Only this page and the KEX-FTP website may send orders, not other sites open in the browser.
+            try:
+                size = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                size = -1
+            site = self.site()
+            if (site is None or self.headers.get("Origin") is None
+                    or self.headers.get("Content-Type") != "application/json"
+                    or not 0 <= size <= 10000):
+                self.close_connection = True
+                return self.reply(403, {"error": "Blocked."})
+            raw = self.rfile.read(size)
+            try:
+                d = json.loads(raw)
+                if not isinstance(d, dict):
+                    raise ValueError
+                if site and not trader.settings["site"]:
+                    return self.reply(403, {"error": "Not allowed yet.", "allow": False})
+                self.reply(200, (trader.from_site if site else trader.action)(self.path, d) or {})
+            except Refused as e:
+                self.reply(400, {"error": str(e)})
+            except (TypeError, ValueError, OverflowError):
+                self.reply(400, {"error": "Check the numbers and try again."})
+
+    return H
+
+
+def main():
+    if not (HERE / "page.html").exists():
+        stop("page.html is missing. Unzip the whole folder, then run this again.")
+    load_packages()
+    try:
+        server = ThreadingHTTPServer(("127.0.0.1", PORT), handler(None, PORT))
+    except OSError:
+        stop("KEX-FTP Trader is already open at http://127.0.0.1:%d" % PORT)
+    DATA.mkdir(parents=True, exist_ok=True)
+    trader = Trader()
+    server.RequestHandlerClass = handler(trader, PORT)
+    url = "http://127.0.0.1:%d" % PORT
+    print("KEX-FTP Trader is open at %s\nKeep this window open while you trade. Press Ctrl+C to stop." % url)
+    if not os.environ.get("UST_NO_BROWSER"):
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("Stopped. Take profit orders already placed stay on Polymarket US.")
+
+
+if __name__ == "__main__":
+    main()

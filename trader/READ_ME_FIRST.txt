@@ -1,0 +1,22 @@
+KEX-FTP TRADER
+
+Sends trades to your own Polymarket US account from this computer. You need Python 3.10 or newer.
+
+1. Unzip this folder and keep the files together. If the older US Trader is open, close it first.
+2. Double-click start.bat. (Mac or Linux: python3 kex_trader.py)
+   The first run installs Polymarket's own Python package.
+3. A page opens at http://127.0.0.1:8770, with $1,000 of practice money.
+4. Press Connect account and paste your Polymarket US key. It stays on this computer.
+5. To trade from the KEX-FTP signals website, open Settings and tick
+   "Let my KEX-FTP signals website send trades". Then press Connect on the website.
+6. For real money, press Practice at the top of this page. It turns off when you close the app.
+
+GOOD TO KNOW
+- One click on Buy Up or Buy Down sends the order at once. There is no second question.
+- Your limits are in Settings: the largest single buy ($100) and the most the website may buy in
+  a day ($200). The website can't change them, turn on real money or see your key.
+- Take profit is a real sell order waiting on Polymarket US. It stays there if you close the app.
+- There is no stop loss. Polymarket US has no stop order.
+- This has been tested with a stand-in exchange and practice money, not with a real key.
+  Make your first real trade $1 and compare it with the Polymarket US app.
+- Your settings, history and saved key are in the PolymarketUSTrader folder in your user folder.
