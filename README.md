@@ -1,6 +1,6 @@
 # KEX-FTP signals
 
-Live Up or Down signals for Bitcoin 5 and 15 minute markets on Polymarket US. Ethereum and Solana have charts and prices, with calls off until rules are tested on them.
+Live Up or Down signals for Bitcoin 5 and 15 minute markets on Polymarket US.
 
 The whole site is `index.html`. It has no server and no keys.
 
