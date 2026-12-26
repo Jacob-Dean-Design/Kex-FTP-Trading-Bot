@@ -17,6 +17,11 @@ GOOD TO KNOW
   A waiting take profit is taken off first, so nothing is sold twice.
 - The amount you type stays until you change it. Practice and real money each keep their own.
 - The chart and the calls are the KEX-FTP website's. They can't see your account or your key.
+- Support and Resistance above the chart draw lines and zones: click for a line, drag for a zone. The app and
+  the website show the same drawings while they are connected.
+- Polymarket US allows 25 requests a second from one internet connection, and your other programs and open
+  pages count too. The app stays well under that, and your buys and sells go before everything else. If
+  Polymarket US still turns an order away, the app says so and doesn't send it again by itself.
 - Your limits are in Settings: the largest single buy ($100) and the most the website may buy in
   a day ($200). The website can't change them, turn on real money or see your key.
 - Take profit is a real sell order waiting on Polymarket US. It stays there if you close the app.

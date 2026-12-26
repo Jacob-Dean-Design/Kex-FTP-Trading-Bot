@@ -114,9 +114,9 @@ group("kind",[["market","Market"],["limit","Limit"]],()=>kind,k=>{kind=k;$("kind
 group("tabs",[["held","Positions"],["orders","Open orders"],["history","History"]],()=>tab,t=>{tab=t;rowsKey="";$("tabs").sync();lists()});
 // ---- the website's own chart and calls. It runs sealed off: it can't reach this page, your account or your key.
 const SITE_CHART="https://jacob-dean-design.github.io/Kex-FTP-Trading-Bot/#embed",frame=$("frame"),framed=()=>of=="COIN"&&!!S&&["BTC","ETH","SOL"].includes(S.asset);
-let frameUp=false,called="";const tellFrame=()=>{if(frameUp&&framed())frame.contentWindow.postMessage({coin:S.asset.toLowerCase(),win:S.minutes*60},"*")};
+let frameUp=false,called="";const tellFrame=()=>{if(frameUp&&framed())frame.contentWindow.postMessage({coin:S.asset.toLowerCase(),win:S.minutes*60,marks:S.marks},"*")};
 addEventListener("message",e=>{if(e.source!=frame.contentWindow||!e.data)return;const{kexftp:k,value:v}=e.data;
- if(k=="ready"){frameUp=true;tellFrame()}if(k=="height"&&v>0)frame.style.height=Math.max(300,Math.min(1600,Math.ceil(v)))+"px";if(k=="call"){called=String(v).slice(0,60);draw()}});
+ if(k=="ready"){frameUp=true;tellFrame()}if(k=="height"&&v>0)frame.style.height=Math.max(300,Math.min(1600,Math.ceil(v)))+"px";if(k=="marks"&&S){try{post("/api/marks",JSON.parse(v)).catch(()=>{})}catch{}}if(k=="call"){called=String(v).slice(0,60);draw()}});
 function showFrame(){const on=framed();for(const[i,h]of[["frame",!on],["facts",on],["size",on],["read",on],["c",on]])$(i).hidden=h;if(!on)return;
  if(!frame.src){frame.src=SITE_CHART;setTimeout(()=>{if(!frameUp)frame.src="/chart#embed"},6000)}tellFrame()}
 function charts(){showFrame();group("of",[["COIN",S&&!framed()&&of=="COIN"?S.asset+" price":"Chart and calls"],["UP","Up odds"],["DOWN","Down odds"]],()=>of,v=>{of=v;size=of=="COIN"?60:5;sizes();$("of").sync();showFrame();load();draw()});sizes()}
@@ -137,6 +137,7 @@ function chips(){const s=S.settings.sizes,k=s.join();if($("chips").k==k)return;$
  el("button",{type:"button",textContent:"Max",onclick:()=>setTotal(Math.floor(Math.min(S.cash||0,S.settings.max_order)*100)/100)}),el("button",{type:"button",textContent:"Clear",onclick:()=>setTotal(0)}))}
 const id=()=>crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random();
 async function order(path,body,btn){if(sending)return;sending=true;say("Sending…");draw();
+ if(frameUp)frame.contentWindow.postMessage({busy:1},"*");   // the chart asks Polymarket for nothing while your order goes out
  try{const r=await post(path,{click:id(),mode:S.mode,...body});say([r.text,r.warn].filter(Boolean).join(" "),r.warn?"down":"up");return r}
  catch(e){say(e.message,"down")}finally{sending=false;rowsKey="";await tick()}}
 async function buy(s){if(!S||!S.market)return;await order("/api/buy",{slug:S.market.slug,side:s,total:total(),seen:book(s).ask,kind,limit:Number($("lim").value),exit:exitPlan()})}
@@ -250,7 +251,7 @@ $("sgo").onclick=async()=>{try{await post("/api/settings",{sizes:[0,1,2].map(i=>
 for(const[d,b]of[["dkey","kgo"],["dset","sgo"]])$(d).addEventListener("keydown",e=>{if(e.key=="Enter"&&e.target.tagName=="INPUT"){e.preventDefault();$(b).click()}});
 
 let last="",heard=0,drawing=false;
-function take(d){S={...S,...d};skew=S.now-Date.now()/1000;const k=S.asset+S.market?.slug;if(k!=last){last=k;limTouched=false;charts();load()}}
+let marksAt=-1;function take(d){S={...S,...d};if(S.marks&&S.marks.t!=marksAt){marksAt=S.marks.t;tellFrame()}skew=S.now-Date.now()/1000;const k=S.asset+S.market?.slug;if(k!=last){last=k;limTouched=false;charts();load()}}
 async function tick(){try{const r=await fetch("/api/state"),d=await r.json();if(!S||d.now>=S.now)take(d);draw()}
  catch(e){if(e instanceof TypeError){$("bar").hidden=false;$("bar").className="bar bad";$("bar").textContent="KEX-FTP Trader isn't running. Start it again on your computer.";for(const s of["UP","DOWN","trade","sUP","sDOWN"])$(s).disabled=true}else throw e}}
 // Every price and account change is sent here the moment it happens. If that stops, the page asks instead.

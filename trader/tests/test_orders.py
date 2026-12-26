@@ -32,6 +32,7 @@ def fresh(tp=True, real=True, **s):
     with ex.lock:
         ex.cash, ex.net, ex.cost, ex.orders, ex.posts = 500.0, {}, {}, {}, []
         ex.books[SLUG] = (BIDS, ASKS); ex.quiet_fill = False; ex.fault = None; ex.delay = 0.0; ex.calls = []; ex.tell_fees = True; ex.behind = 0
+        ex.limit = ex.others = ex.chatty = 0; ex.refused, ex.turn_away = [], []
     for f in Path(os.environ["UST_DATA"]).glob("*.json"): f.unlink()
     t = u.Trader(Pub(), threads=False)
     t.market = {"slug": SLUG, "asset": "BTC", "minutes": 5, "start": START + 300, "end": START + 600, "beat": 1.0, "rate": 0.0695, "min": 1}
@@ -309,7 +310,7 @@ def test_orders_leave_without_extra_trips():
     t = fresh(); ex.delay = .04; t.refresh()
     s, trips = sent_after(lambda: go(t, "/api/buy", side="UP", total=20, seen=52)); print("     buy  %.0f ms" % (s * 1e3)); assert not trips and s < .03 + .02, (s, trips)
     s, trips = sent_after(lambda: go(t, "/api/sell", side="UP", seen=50, share=1)); print("     sell with a take profit  %.0f ms" % (s * 1e3)); assert s < .2 and flat(), (s, trips)
-    t = fresh(tp=False); go(t, "/api/buy", side="UP", total=20, seen=52); ex.delay = .04
+    t = fresh(tp=False); go(t, "/api/buy", side="UP", total=20, seen=52); time.sleep(.1); t.refresh(); ex.delay = .04      # the routine check after a change
     s, trips = sent_after(lambda: go(t, "/api/sell", side="UP", seen=50, share=1)); print("     sell  %.0f ms" % (s * 1e3)); assert not trips and s < .05 and flat(), (s, trips)
 
 
@@ -345,6 +346,78 @@ def test_account_change_is_noticed_at_once():
     t = fresh(); end = time.time() + 3
     while not t.account_stream.up and time.time() < end: time.sleep(.01)
     time.sleep(.2); t.recheck.clear(); at = time.monotonic(); ex.news += 1; assert t.recheck.wait(1) and time.monotonic() - at < .1
+
+
+def busiest(calls):
+    """Most requests in any one second."""
+    at = [c[0] for c in calls]; return max(sum(a <= b < a + 1 for b in at) for a in at) if at else 0
+
+
+def in_background(t):
+    import threading
+    on = [True]
+    def loop():
+        while on[0]: t.watch_account(); time.sleep(.15)
+    threading.Thread(target=loop, daemon=True).start(); return lambda: on.__setitem__(0, False)
+
+
+def test_change_heard_after_the_last_read_is_read_again():
+    t = fresh(tp=False); go(t, "/api/buy", side="UP", total=20, seen=52); time.sleep(.1); t.refresh(); assert t.listening()
+    ex.net[SLUG] = 10.0; ex.news += 1; time.sleep(.1)                                                            # sold in another app, a moment ago
+    go(t, "/api/sell", side="UP", seen=50, share=1); assert ex.posts[-1]["quantity"] == 10 and flat()
+
+
+def test_take_profit_filled_between_the_two_account_answers():
+    for _ in range(3):
+        t = fresh(); go(t, "/api/buy", side="UP", total=20, seen=52); t.refresh(); ex.set(SLUG, [(62, 500)], [(64, 500)])
+        ex.behind = 1; assert not t.refresh()["held"]                          # the positions answer was from before, the orders answer from after
+        ex.behind = 0; no("already closed", go, t, "/api/sell", side="UP", seen=62, share=1); assert flat()
+
+
+def test_quiet_when_nothing_happens():
+    t = fresh(); go(t, "/api/buy", side="UP", total=5, seen=52)
+    for c in (40, 41, 42): go(t, "/api/buy", side="UP", total=5, kind="limit", limit=c)
+    stop = in_background(t); time.sleep(1.6); ex.calls = []; time.sleep(6.2); stop()        # four resting orders
+    print("     %.1f requests a second" % (len(ex.calls) / 6.2)); assert len(ex.calls) <= 9 and not [c for c in ex.calls if "/order/" in c[2]], ex.calls
+
+
+def test_fast_in_and_out_stays_under_the_limit():
+    for others, trip in ((0, .02), (8, .02), (5, .06)):
+        t = fresh(); ex.delay, ex.limit, ex.others, ex.chatty = trip, 25, others, 12; stop = in_background(t); time.sleep(.5); ex.calls = []; slow = 0
+        for _ in range(4):
+            go(t, "/api/buy", side="UP", total=5, seen=52); time.sleep(.3)
+            slow = max(slow, sent_after_quietly(lambda: go(t, "/api/sell", side="UP", seen=50, share=1))); assert flat(); time.sleep(.3)
+        stop(); print("     busiest second %d requests, slowest sell left after %.0f ms" % (busiest(ex.calls), slow * 1e3))
+        assert not ex.refused and busiest(ex.calls) <= 18 and slow < .15 + 3 * trip and not t.acct_error, (ex.refused, slow, t.acct_error); time.sleep(.3)
+
+
+def sent_after_quietly(f):
+    at = time.monotonic(); f(); return [c[0] for c in list(ex.calls) if c[2] == "/v1/orders"][-1] - at
+
+
+def test_sell_goes_through_when_a_cancel_or_check_is_turned_away():
+    for away in (["/cancel"], ["/open", "/positions"], ["/cancel", "/cancel"]):
+        t = fresh(); go(t, "/api/buy", side="UP", total=20, seen=52); tp = [o for o in ex.orders.values() if o["state"] == "ORDER_STATE_NEW"][0]["id"]
+        ex.turn_away = list(away); posts = len(ex.posts); r = go(t, "/api/sell", side="UP", seen=50, share=1)
+        assert "Sold" in r["text"] and flat() and len(ex.posts) == posts + 1 and not ex.turn_away and ex.orders[tp]["state"] == "ORDER_STATE_CANCELED", r
+    t = fresh(); go(t, "/api/buy", side="UP", total=20, seen=52); ex.turn_away = ["/" + tp for tp in [o["id"] for o in ex.orders.values()]]
+    go(t, "/api/sell", side="UP", seen=50, share=1); assert flat()
+
+
+def test_an_order_turned_away_is_never_sent_again():
+    t = fresh(); ex.turn_away = ["/v1/orders"]; no("nothing was bought", go, t, "/api/buy", side="UP", total=20, seen=52)
+    time.sleep(.3); assert not ex.posts and len(ex.refused) == 1 and not t.unsure and not t.tracks["real"]
+    at = time.monotonic(); go(t, "/api/buy", side="UP", total=20, seen=52); assert time.monotonic() - at > .6      # a new click waits out the one second stop
+    ex.turn_away = ["/v1/orders"]; ex.refused = []; said = no("nothing was sold", go, t, "/api/sell", side="UP", seen=50, share=1)
+    assert "take profit is back" in said and sum(c[2] == "/v1/orders" for c in ex.refused) == 1
+    a = sync(t); h = a["held"][SLUG]["size"]; assert [o["size"] for o in a["orders"]] == [h]
+
+
+def test_routine_checks_rest_after_the_limit_without_an_error():
+    t = fresh(); t.looked_at -= 9; t.pace.sent.clear(); ex.turn_away = ["/open", "/balances", "/positions"]; t.watch_account(); assert ex.refused and not t.acct_error
+    n0 = len(ex.calls); t.looked_at -= 9; t.pace.sent.clear(); t.watch_account(); assert len(ex.calls) == n0                                # resting
+    t.pace.rest_until = 0; t.pace.sent.clear(); t.acct_at["real"] = (time.monotonic() - 30, t.orders_sent); t.looked_at -= 9; ex.turn_away = ["/open"]; t.watch_account(); assert "may be old" in t.acct_error
+    t.pace.rest_until = 0; t.looked_at -= 9; t.pace.sent.clear(); t.watch_account(); assert t.acct_error is None
 
 
 def test_pages_hear_every_change_at_once():

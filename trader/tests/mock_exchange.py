@@ -27,6 +27,9 @@ class Exchange:
         self.ws_send = True
         self.tell_fees, self.behind = True, 0                # say what fees were charged; account reads that still show the past
         self.delay, self.calls, self.news = 0.0, [], 0       # one trip in seconds, what was asked and when, account changes
+        self.limit, self.refused, self.others = 0, [], 0     # most requests in any second (0: no limit), what was refused, other programs' requests a second
+        self.turn_away = []                                  # path endings to refuse once each, as if the limit was reached
+        self.chatty = 0                                      # more account messages after each change, 0.1 seconds apart
         ex = self
 
         class H(BaseHTTPRequestHandler):
@@ -43,6 +46,11 @@ class Exchange:
                 body = json.loads(self.rfile.read(n) or b"{}")
                 path = self.path.split("?")[0]
                 time.sleep(ex.delay / 2); ex.calls.append((time.monotonic(), method, path))
+                away = next((x for x in ex.turn_away if path.endswith(x)), None)
+                if away: ex.turn_away.remove(away)
+                if away or ex.over():
+                    ex.refused.append((time.monotonic(), method, path))
+                    return self.out(429, {"code": 8, "message": "rate limit exceeded"})
                 if not signed(self.headers, method, path):
                     return self.out(401, {"message": "bad signature"})
                 if path == "/v1/orders":
@@ -65,6 +73,11 @@ class Exchange:
         threading.Thread(target=self.http.serve_forever, daemon=True).start()
         threading.Thread(target=lambda: asyncio.run(self.stream(port + 1)), daemon=True).start()
 
+    def over(self):
+        """More than the limit in the last second, refused ones and other programs' included."""
+        now = time.monotonic()
+        return bool(self.limit) and sum(t > now - 1 for t, *_ in self.calls[-200:]) + self.others > self.limit
+
     async def stream(self, port):
         def check(c, req):
             if req.path not in ("/v1/ws/markets", "/v1/ws/private") or not signed(req.headers, "GET", req.path):
@@ -74,9 +87,14 @@ class Exchange:
             seen = self.news
             for _ in range(3): assert json.loads(await ws.recv())["subscribe"]["subscriptionType"].startswith("SUBSCRIPTION_TYPE_")
             await ws.send('{"heartbeat": {}}')
+            await ws.send(json.dumps({"requestId": "account-order", "orderSubscriptionSnapshot": {"orders": [], "eof": True}}))
+            more = []
             while True:
                 if self.news != seen:
                     seen = self.news; await ws.send(json.dumps({"requestId": "account-order", "orderSubscriptionUpdate": {"execution": {}}}))
+                    more = [time.monotonic() + (i + 1) / 10 for i in range(self.chatty)]
+                if more and time.monotonic() > more[0]:
+                    more.pop(0); await ws.send(json.dumps({"requestId": "account-position", "positionSubscription": {}}))
                 await asyncio.sleep(0.005)
 
         async def run(ws):

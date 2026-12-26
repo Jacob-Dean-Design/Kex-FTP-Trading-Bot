@@ -51,7 +51,7 @@ FEE = 0.0695
 ASSETS = ("BTC", "ETH", "SOL", "XRP")
 WINDOWS = (5, 15)
 SITE = os.environ.get("UST_SITE", "https://jacob-dean-design.github.io")     # the only website that may send trades
-SITE_PATHS = {"/api/buy", "/api/sell", "/api/tp", "/api/cancel", "/api/pick", "/api/settings"}
+SITE_PATHS = {"/api/buy", "/api/sell", "/api/tp", "/api/cancel", "/api/pick", "/api/settings", "/api/marks"}
 SITE_SETTINGS = {"tp_on", "tp", "tp_unit", "tp_usd"}
 # The chart comes from the website, or from the copy next to this file. The browser keeps it sealed off (sandbox),
 # and lets it read public prices only.
@@ -62,6 +62,7 @@ CHART_RULES = ("default-src 'none'; style-src 'unsafe-inline' https://fonts.goog
 PAGE_RULES = ("default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; "
               "frame-src 'self' %s; frame-ancestors 'none'" % SITE)
 FRESH = 1.6             # seconds an account answer may be used for a sell without asking again
+LISTENING = 4.5         # the same, while Polymarket US is telling us about every change
 DEFAULTS = {
     "sizes": [5, 20, 50],     # the three buttons, dollars
     "one_click": True,        # Up and Down send at once; off = pick a side, then press the trade button
@@ -82,6 +83,10 @@ class Refused(Exception):
 
 class OutOfReach(Refused):
     """No price up to 99 cents makes that profit."""
+
+
+class TooMany(Refused):
+    """Polymarket US turned a request away because of its limit, so it did nothing with it."""
 
 
 class Unknown(Exception):
@@ -219,19 +224,78 @@ def parse_time(text):
 
 # ------------------------------------------------------------------ public prices
 
+class Pace:
+    """Polymarket US allows 25 requests a second from one internet connection. Open charts and your other programs
+    count too, so this app stays well under that. Buys, sells and cancels always go first: routine checks are few,
+    stop during a click, and rest for a while after the limit was reached."""
+    ROUTINE = 6             # routine checks wait while there were this many requests in the last second
+    CLICK = 18              # and so do the checks after a click's order has left
+
+    def __init__(self):
+        self.sent = deque(maxlen=100)
+        self.hit = self.rest_until = -99.0      # clock times: last time the limit was reached, and when routine checks go on
+        self.rest = 1
+        self.hurry = False                      # a click's order hasn't left yet, so nothing before it waits
+        self.told = threading.Event()           # set when Polymarket US says the account changed
+        self.hooks = {"request": [lambda r: self.sent.append(time.monotonic())], "response": [self.answered]}
+
+    def answered(self, response):
+        if response.status_code == 429:
+            now = time.monotonic()
+            if now > self.rest_until:           # 2, 4, 8, then 15 seconds if it keeps happening
+                self.rest = min(15, self.rest * 2) if now - self.hit < 30 else 2
+                self.rest_until = now + self.rest
+            self.hit = now
+
+    def recent(self):
+        now = time.monotonic()
+        return sum(t > now - 1 for t in list(self.sent))
+
+    def quiet(self):
+        """Is there room for a routine check?"""
+        return time.monotonic() > self.rest_until and self.recent() < self.ROUTINE
+
+    def wait(self, order):
+        """Before a request that belongs to a click. Polymarket US asks for a one second stop after its limit was
+        reached. An order, a cancel and what has to be known before them wait for nothing else."""
+        end, free = time.monotonic() + 1.5, order or self.hurry
+        while time.monotonic() < end and (time.monotonic() - self.hit < 1.02 or not free and self.recent() >= self.CLICK):
+            time.sleep(0.02)
+
+    def looks(self, seconds):
+        """When to look again for something that should change soon: when Polymarket US says so,
+        and otherwise less and less often."""
+        end, gap = time.monotonic() + seconds, 0.08
+        while True:
+            self.told.clear()
+            yield
+            left = end - time.monotonic()
+            if left <= 0:
+                return
+            time.sleep(min(left, gap / 2))
+            self.told.wait(min(left, gap / 2))
+            gap = min(0.5, gap * 1.5)
+
+
 class Public:
     """Market names, start prices, results and Coinbase prices. No login."""
 
-    def __init__(self):
+    def __init__(self, pace=None):
         import httpx
         self.http = httpx.Client(timeout=6, headers={"User-Agent": "us-trader/1.0", "Accept": "application/json"})
+        self.pace = pace
         self.offset = 0.0
 
     def now(self):
         return time.time() + self.offset
 
     def get(self, url, **params):
+        ours = self.pace and url.startswith(GATEWAY)
+        if ours:
+            self.pace.sent.append(time.monotonic())
         r = self.http.get(url, params=params or None)
+        if ours:
+            self.pace.answered(r)
         if url.startswith(GATEWAY) and r.headers.get("date"):
             try:
                 from email.utils import parsedate_to_datetime
@@ -397,8 +461,14 @@ class AccountStream(Stream):
     """Tells us the moment an order, position or balance changes. The account is then read again the normal
     way, so nothing here depends on what the message says."""
     path = "/v1/ws/private"
+    heard = False           # it has told us something on this connection, so it works
+
+    def sure(self):
+        return self.up and self.heard
 
     async def serve(self, ws):
+        self.heard = False
+        self.on_book(None, True)            # something may have changed while it was away
         for kind in ("ORDER", "POSITION", "ACCOUNT_BALANCE"):
             await ws.send(json.dumps({"subscribe": {
                 "requestId": "account-" + kind.lower(), "subscriptionType": "SUBSCRIPTION_TYPE_" + kind}}))
@@ -408,7 +478,9 @@ class AccountStream(Stream):
             except asyncio.TimeoutError:
                 continue
             if "heartbeat" not in msg and not msg.get("error"):
-                self.on_book(None, None)
+                self.heard = True
+                # A new balance alone doesn't change what can be sold.
+                self.on_book(None, not any(k.startswith("accountBalances") for k in msg))
 
 
 # ------------------------------------------------------------------ the two accounts
@@ -420,23 +492,25 @@ class Real:
     """Your Polymarket US account."""
     name = "real"
 
-    def __init__(self, key_id, secret):
+    def __init__(self, key_id, secret, pace=None):
         import httpx
         from polymarket_us import PolymarketUS
+        self.pace = pace or Pace()
+        # The package's own repeats are off: they don't know the limit was reached, or that a click is waiting.
         self.api, self.fast = (PolymarketUS(key_id=key_id, secret_key=secret, gateway_base_url=GATEWAY,
-                                            api_base_url=API, timeout=10.0) for _ in range(2))
+                                            api_base_url=API, timeout=10.0, max_retries=0) for _ in range(2))
         # Opening a new secure connection takes several trips. Orders and cancels get their own, kept open,
         # so a click never waits for one or for an account read. The package's own setting closes it after 5 seconds.
         for client in (self.api, self.fast):
             client._http.close()
-            client._http = httpx.Client(timeout=10.0, limits=httpx.Limits(keepalive_expiry=120))
+            client._http = httpx.Client(timeout=10.0, limits=httpx.Limits(keepalive_expiry=120), event_hooks=self.pace.hooks)
         self.pool = ThreadPoolExecutor(6, "account")
         self.used = 0.0                 # clock time the order connection was last used
         self.speed = {"link": None, "order": None}      # milliseconds: one trip, and the last order
 
     def warm(self):
         """Keep the order connection open, and time one trip. This only reads the balance."""
-        if time.monotonic() - self.used < 15:
+        if time.monotonic() - self.used < 15 or not self.pace.quiet():
             return
         self.used, start = time.monotonic(), time.perf_counter()
         try:
@@ -451,18 +525,31 @@ class Real:
         if isinstance(e, pm.AuthenticationError):
             return "Polymarket US didn't accept the key. Check that both parts were copied fully."
         if isinstance(e, pm.RateLimitError):
-            return "Polymarket US says there were too many requests. Wait a few seconds."
+            return "Polymarket US is limiting requests from your internet connection. Try again in a few seconds."
         return "Polymarket US said: " + str(getattr(e, "message", e))[:300]
 
-    def ask(self, call, *args):
-        """Reads. Safe to repeat."""
+    def ask(self, call, *args, routine=False, cancel=False):
+        """Reads and cancels. Both are safe to repeat, so a click tries again when the limit was reached. Orders never come here."""
         import polymarket_us as pm
-        try:
-            return call(*args)
-        except pm.APIStatusError as e:
-            raise Refused(self.plain(e))
-        except pm.APIError:
-            raise Refused("Can't reach Polymarket US right now.")
+        lost = False
+        for rest in (1, 2, 3, None):
+            if not routine:
+                self.pace.wait(cancel)
+            try:
+                return call(*args)
+            except pm.RateLimitError as e:
+                if routine or not rest:
+                    raise TooMany(self.plain(e))
+                time.sleep(rest - 1)                  # the wait above adds the first second
+            except pm.APIStatusError as e:
+                if lost or e.status_code < 500:
+                    raise Refused(self.plain(e))
+                lost = True
+            except pm.APIError:
+                if lost:
+                    raise Refused("Can't reach Polymarket US right now.")
+                lost = True
+        raise Refused("Can't reach Polymarket US right now.")
 
     def submit(self, slug, side, action, price, size, now, auto=False):
         import polymarket_us as pm
@@ -474,13 +561,18 @@ class Real:
                 "manualOrderIndicator": "MANUAL_ORDER_INDICATOR_" + ("AUTOMATIC" if auto else "MANUAL")}
         if now:
             body.update(synchronousExecution=True, maxBlockTime="5")
+        self.pace.wait(True)
         self.used, start = time.monotonic(), time.perf_counter()
         try:
+            self.pace.hurry = False
             answer = self.fast.orders.create(body)    # the package never repeats this by itself
             if now:
                 self.speed["order"] = round((time.perf_counter() - start) * 1000)
         except pm.InternalServerError:
             raise Unknown()
+        except pm.RateLimitError:                     # turned away before it got in. Still never sent again by itself
+            raise TooMany("Polymarket US is limiting requests from your internet connection and turned this order away, "
+                          "so nothing was %s. Click again to send a new one." % ("bought" if action == "BUY" else "sold"))
         except pm.APIStatusError as e:
             if e.status_code in (408, 409):
                 raise Unknown()
@@ -496,16 +588,16 @@ class Real:
             o = self.from_executions(base, answer.get("executions") or [])
         except (AttributeError, KeyError, TypeError, ValueError):
             o = base                                  # it was accepted, so ask for it by its number
-        deadline = time.monotonic() + (4 if now else 0.6)
-        while o["state"] == "open" and time.monotonic() < deadline:
-            try:
-                o = self.order(oid, base)
-                if not now:
-                    break                             # accepted and waiting, or rejected
-            except Refused:
-                pass                                  # not listed yet
-            if o["state"] == "open":
-                time.sleep(0.2)
+        if o["state"] == "open":
+            for _ in self.pace.looks(4 if now else 0.6):
+                try:
+                    o = self.order(oid, base)
+                    if o["state"] != "open" or not now:
+                        break                         # finished, or accepted and waiting
+                except TooMany:
+                    break                             # it is in, so the next routine check follows it
+                except Refused:
+                    pass                              # not listed yet
         return o
 
     def from_executions(self, base, runs):
@@ -555,28 +647,29 @@ class Real:
                       else "open")
         return o
 
-    def order(self, oid, base=None, api=None):
-        return self.read_order(self.ask((api or self.api).orders.retrieve, oid)["order"], base)
+    def order(self, oid, base=None, api=None, routine=False):
+        return self.read_order(self.ask((api or self.api).orders.retrieve, oid, routine=routine)["order"], base)
 
     def cancel(self, o):
         """Cancel, then wait until the exchange says the order is finished."""
         try:
             self.used = time.monotonic()
-            self.ask(self.fast.orders.cancel, o["id"], {"marketSlug": o["slug"]})
+            self.ask(self.fast.orders.cancel, o["id"], {"marketSlug": o["slug"]}, cancel=True)
+        except TooMany:
+            raise
         except Refused:
             pass                                      # it may have just filled, so look
-        end = time.monotonic() + 4
-        while time.monotonic() < end:
+        for _ in self.pace.looks(4):
             got = self.order(o["id"], o, self.fast)
             if got["state"] != "open":
                 return got
-            time.sleep(0.08)
         raise Refused("Polymarket US hasn't confirmed the cancel yet. Try again in a moment.")
 
-    def positions(self):
+    def positions(self, routine=False):
         held, cursor = {}, None
         for _ in range(20):
-            d = self.ask(self.api.portfolio.positions, {"limit": 100, **({"cursor": cursor} if cursor else {})})
+            d = self.ask(self.api.portfolio.positions, {"limit": 100, **({"cursor": cursor} if cursor else {})},
+                         routine=routine)
             for slug, p in (d.get("positions") or {}).items():
                 net = float(p.get("netPositionDecimal") or p.get("netPosition") or 0)
                 size = lots(abs(net))
@@ -589,14 +682,15 @@ class Real:
                 break
         return held
 
-    def account(self):
+    def account(self, routine=False, cash=True):
         """Cash, positions and open orders, asked for at the same time."""
-        cash, held, orders = [self.pool.submit(*job) for job in (
-            (self.ask, self.api.account.balances), (self.positions,), (self.ask, self.api.orders.list))]
-        b = cash.result()["balances"]
+        jobs = [self.pool.submit(self.positions, routine), self.pool.submit(self.ask, self.api.orders.list, routine=routine)]
+        if cash:
+            jobs.append(self.pool.submit(self.ask, self.api.account.balances, routine=routine))
+        held, orders, b = jobs[0], jobs[1], jobs[2].result()["balances"] if cash else None
         orders = [self.read_order(x) for x in orders.result().get("orders") or []
                   if "-updown-" in (x.get("marketSlug") or "")]
-        return {"cash": float((b[0] if b else {}).get("buyingPower") or 0), "held": held.result(),
+        return {"cash": float((b[0] if b else {}).get("buyingPower") or 0) if cash else None, "held": held.result(),
                 "orders": [o for o in orders if o["state"] == "open"]}
 
 
@@ -684,7 +778,7 @@ class Practice:
                 got["state"] = "done"
             return dict(got)
 
-    def account(self):
+    def account(self, routine=False, cash=True):
         with self.lock:
             for o in self.orders.values():
                 if o["state"] == "open":
@@ -710,8 +804,10 @@ class Practice:
 
 class Trader:
     def __init__(self, public=None, threads=True):
-        self.public = public or Public()
+        self.pace = Pace()
+        self.public = public or Public(self.pace)
         self.settings = {**DEFAULTS, **read_json(DATA / "settings.json", {})}
+        self.marks = {"t": 0, **read_json(DATA / "marks.json", {})}
         self.asset, self.minutes = "BTC", 5
         self.market, self.next = None, None
         self.rates = {}
@@ -732,6 +828,10 @@ class Trader:
         self.acct_at = {}                # mode -> (clock time it was asked for, orders sent before it)
         self.account_stream = None
         self.recheck = threading.Event() # set when Polymarket US says the account changed
+        self.told_at = self.moved_at = 0.0   # clock times of its last message, and of the last about an order or position
+        self.looked_at = 0.0             # clock time the real account was last asked for
+        self.kept = None                 # practice account as last saved
+        self.finished = deque(maxlen=500)    # orders we canceled and know the outcome of
         self.changed = threading.Condition()
         self.book_no = self.state_no = 0 # counted up on every change, so pages can be told at once
         self.acct_error = None
@@ -890,28 +990,63 @@ class Trader:
                 self.coin[a].append((t, p))
                 self.coin_id[a] = i
 
-    def watch_account(self):
-        self.recheck.wait(0.85)              # at least once a second, and at once after a change
-        self.recheck.clear()
-        for mode, broker in (("practice", self.practice), ("real", self.real)):
-            if not broker:
-                continue
-            try:
-                self.protect(mode)
-                self.refresh(mode)
-                if mode == "real":
-                    self.acct_error = None
-            except Refused as e:
-                self.acct_error = str(e)
-        write_json(DATA / "practice.json", self.practice.dump())
+    def on_account(self, _, moved):
+        """Polymarket US says something on the account changed."""
+        self.told_at = time.monotonic()
+        if moved:
+            self.moved_at = self.told_at
+        self.recheck.set()
+        self.pace.told.set()
 
-    def refresh(self, mode=None):
+    def listening(self):
+        return bool(self.account_stream and self.account_stream.sure())
+
+    def due(self):
+        """Seconds until the real account should be read again. Changes come in bunches, so one read covers
+        a bunch. In between, Polymarket US tells us about changes, so a check every 3 seconds is enough."""
+        gap = 0.4 if self.told_at > self.looked_at else 3 if self.listening() and not self.unsure else 0.95
+        return self.looked_at + gap - time.monotonic()
+
+    def watch_account(self):
+        self.recheck.wait(max(0.05, min(0.85, self.due())) if self.real else 0.85)
+        self.recheck.clear()
+        self.protect("practice")
+        self.refresh("practice")
+        kept = self.practice.dump()
+        if kept != self.kept:
+            write_json(DATA / "practice.json", kept)
+            self.kept = json.loads(json.dumps(kept))
+        if not self.real or self.due() > 0 or self.busy.locked() or not self.pace.quiet():
+            return                       # a click goes first and reads the account itself
+        try:
+            self.protect("real")
+            self.acct_error = None
+        except TooMany as e:             # nothing to do about it, unless it lasts
+            if time.monotonic() - self.acct_at.get("real", (-99, 0))[0] > 20:
+                self.acct_error = "%s Your balance and positions may be old." % e
+        except Refused as e:
+            self.acct_error = str(e)
+
+    def refresh(self, mode=None, routine=False, cash=True):
+        """Read the account. Right after a click, cash can wait for the next routine check."""
         mode = mode or self.mode
         broker = self.real if mode == "real" else self.practice
         if not broker:
             raise Refused("Connect your account first.")
         before, asked = self.orders_sent, time.monotonic()
-        a = broker.account()                 # not under the lock, so a click never waits for it
+        if mode == "real":
+            self.looked_at = asked
+        old = (self.acct.get(mode) or {}).get("cash")
+        a = broker.account(routine, cash or old is None)     # not under the lock, so a click never waits for it
+        if a["cash"] is None:
+            a["cash"], self.told_at = old, time.monotonic()
+        if mode == "real" and a["held"]:
+            # Orders and positions are asked for side by side. If a resting sell filled in between, the order is gone
+            # but its contracts still show, and could be sold a second time. So read the positions once more.
+            known = [*(self.acct.get(mode) or {"orders": []})["orders"], *self.tracks[mode]]
+            gone = {o["id"] for o in known if o["action"] == "SELL"} - {o["id"] for o in a["orders"]} - set(self.finished)
+            if gone:
+                a["held"] = broker.positions(routine)
         with self.lock:
             same = broker is (self.real if mode == "real" else self.practice)
             if same and before == self.orders_sent:
@@ -1056,11 +1191,10 @@ class Trader:
         waiting = any(o["slug"] == slug and o["side"] == side and o["action"] == "SELL" for o in a["orders"])
         if mine[0] == new and not waiting and (not h or h["size"] <= new):
             return new, self.goal(slug, side, new, mine[1] / mine[0], mine[2], usd)
-        for _ in range(6):                              # until the account shows the new contracts too
+        for _ in self.pace.looks(1.2):                  # until the account shows the new contracts too
             h = self.refresh(mode)["held"].get(slug)
             if h and h["side"] == side and h["size"] >= mine[0]:
                 break
-            time.sleep(0.2)
         if not h or h["side"] != side:
             raise Refused("Polymarket US doesn't show the position yet.")
         entry, fee = self.paid(mode, slug, h)
@@ -1071,15 +1205,22 @@ class Trader:
         return size, price
 
     def protect(self, mode):
-        """Follow orders that are still working, once a second."""
+        """Follow orders that are still working. The list of open orders shows them all in one request,
+        so only an order that left the list is asked for by itself."""
         broker = self.real if mode == "real" else self.practice
-        for t in list(self.tracks[mode]):
+        tracks = list(self.tracks[mode])
+        listed = {o["id"]: o for o in self.refresh(mode, True)["orders"]} if mode == "real" else {}
+        for t in tracks:
             o = None
             if self.public.now() <= t["end"] + 120:
                 try:
-                    o = broker.order(t["id"], t)
+                    o = listed.get(t["id"]) or (broker.order(t["id"], t, routine=True) if mode == "real" else broker.order(t["id"], t))
+                except TooMany:
+                    raise
                 except Refused:
                     continue
+                if mode == "real" and o["filled"] > t["logged"]:
+                    self.told_at = time.monotonic()     # positions may have been read just before this, so look once more
             with self.lock:
                 if t not in self.tracks[mode]:
                     continue
@@ -1121,8 +1262,10 @@ class Trader:
         try:
             self.seen_clicks.append(cid)
             with self.lock:
+                self.pace.hurry = True
                 return act(d)
         finally:
+            self.pace.hurry = False
             self.busy.release()
 
     def buy(self, d):
@@ -1203,7 +1346,7 @@ class Trader:
         t = self.track(mode, o, tp, usd, now)
         warn = self.follow(mode, t, o)
         try:
-            self.refresh(mode)
+            self.refresh(mode, cash=False)
         except Refused:
             pass
         word = "Bought" if action == "BUY" else "Sold"
@@ -1223,18 +1366,22 @@ class Trader:
             text += ". Take profit at %d¢" % t["goal"]
         return {"text": text + ".", "warn": warn}
 
-    def current(self, mode=None):
-        """The account, asked for again unless the last answer is fresh and newer than our last order."""
+    def current(self, mode=None, resting=False):
+        """The account, asked for again unless the last answer is fresh and newer than our last order.
+        With a resting sell to cancel first, freed() asks again anyway, so a recent change can wait for that."""
         mode = mode or self.mode
         at, sent = self.acct_at.get(mode, (-99, -1))
-        a = self.acct.get(mode)
-        return a if a and sent == self.orders_sent and time.monotonic() - at < FRESH else self.refresh(mode)
+        a, good = self.acct.get(mode), FRESH
+        if mode == "real" and self.listening():
+            good = LISTENING if self.moved_at < at or resting else 0
+        return a if a and sent == self.orders_sent and time.monotonic() - at < good else self.refresh(mode)
 
     def holding(self, d):
         slug = d.get("slug")
         if self.mode == "real" and self.unsure and self.unsure_sell:
             raise Refused("Checking what happened to your last sell, so nothing was sent. Try again in a few seconds.")
-        a = self.current()
+        had = self.acct.get(self.mode) or {"orders": []}
+        a = self.current(resting=any(o["slug"] == slug and o["side"] == d.get("side") and o["action"] == "SELL" for o in had["orders"]))
         h = a["held"].get(slug)
         if not h or h["side"] != d.get("side"):
             raise Refused("That position is already closed.")
@@ -1244,7 +1391,7 @@ class Trader:
         """Cancel resting sells so the contracts are free, and return how many can be sold.
         The account is read again while the cancel is on its way, so the two don't add up."""
         mode = mode or self.mode
-        a, broker, done, sold = self.current(mode), self.real if mode == "real" else self.practice, set(), 0
+        a, broker, done, sold = self.current(mode, True), self.real if mode == "real" else self.practice, set(), 0
         h = a["held"].get(slug)
         size = h["size"] if h and h["side"] == side else 0
         for _ in range(3):
@@ -1253,10 +1400,11 @@ class Trader:
             if not resting:
                 break
             with ThreadPoolExecutor(1) as side_job:
-                read = side_job.submit(broker.account)
+                read = side_job.submit(broker.account, cash=False)
                 for o in resting:
                     self.orders_sent += 1
                     got = broker.cancel(o)          # returns once the exchange says it is finished
+                    self.finished.append(o["id"])
                     done.add(o["id"])
                     sold += max(0, got["filled"] - o["filled"])
                     for t in [t for t in self.tracks[mode] if t["id"] == o["id"]]:
@@ -1320,7 +1468,7 @@ class Trader:
         t = self.track(self.mode, o, None)
         t["is_tp"] = True
         self.follow(self.mode, t, o)
-        self.refresh()
+        self.refresh(cash=False)
 
     def set_tp(self, d):
         slug, h = self.holding(d)
@@ -1336,7 +1484,7 @@ class Trader:
         self.usable(slug)
         size = self.freed(slug, side)
         if price is None:
-            self.refresh()
+            self.refresh(cash=False)
             return {"text": "Take profit removed."}
         if usd is not None and size != h["size"]:
             try:
@@ -1353,9 +1501,10 @@ class Trader:
             raise Refused("That order is already finished.")
         self.orders_sent += 1
         got = self.broker.cancel(o)
+        self.finished.append(o["id"])
         for t in [t for t in self.tracks[self.mode] if t["id"] == o["id"]]:
             self.follow(self.mode, t, got)
-        self.refresh()
+        self.refresh(cash=False)
         return {"text": "Order canceled."}
 
     # ---- account and settings
@@ -1367,14 +1516,14 @@ class Trader:
                 raise ValueError
         except ValueError:
             raise Refused("That doesn't look like a full key. Copy the Key ID and the Secret Key again.")
-        real = Real(key_id, secret)
+        real = Real(key_id, secret, self.pace)
         first = real.account()                         # proves the key works, changes nothing
         with self.lock:
             self.disconnect()
             self.real, self.acct["real"] = real, first
             self.key_name = key_id[-4:]
             self.stream = Stream(key_id, secret, self.on_book)
-            self.account_stream = AccountStream(key_id, secret, lambda *_: self.recheck.set())
+            self.account_stream = AccountStream(key_id, secret, self.on_account)
             self.acct_error = None
             self.want()
         if remember:
@@ -1441,6 +1590,30 @@ class Trader:
         self.touch()
         return {"text": "Saved."}
 
+    def save_marks(self, d):
+        """Lines and zones drawn on the chart, shared by this page and the website. The last change wins."""
+        try:
+            new = {"t": float(d["t"])}
+            if not 0 < new["t"] < (time.time() + 86400) * 1000:
+                raise ValueError
+            for coin in ("btc", "eth", "sol"):
+                new[coin] = []
+                for m in d.get(coin) or []:
+                    keep = {k: float(m[k]) for k in ("a", "b") if m.get(k) is not None}
+                    if m["k"] not in ("s", "r") or "a" not in keep or not all(0 < v < 1e9 for v in keep.values()):
+                        raise ValueError
+                    new[coin].append({"k": m["k"], **keep})
+                if len(new[coin]) > 30:
+                    raise ValueError
+        except (AttributeError, KeyError, TypeError, ValueError):
+            raise Refused("Those drawings can't be saved.")
+        with self.lock:
+            if new["t"] > self.marks["t"]:
+                self.marks = new
+                write_json(DATA / "marks.json", new)
+        self.touch()
+        return {}
+
     def pick(self, d):
         if d.get("asset") not in ASSETS or d.get("minutes") not in WINDOWS:
             raise Refused("Unknown market.")
@@ -1498,6 +1671,8 @@ class Trader:
             return self.set_mode(d)
         if path == "/api/settings":
             return self.save_settings(d)
+        if path == "/api/marks":
+            return self.save_marks(d)
         if path == "/api/pick":
             return self.pick(d)
         raise Refused("Unknown request.")
@@ -1513,7 +1688,7 @@ class Trader:
                 full, (book_no, state_no) = self.state_no != state_no, (self.book_no, self.state_no)
             out = self.state()
             if not full:
-                del out["history"]
+                del out["history"], out["marks"]
             yield out
             time.sleep(0.015)               # joins changes that arrive together
 
@@ -1525,7 +1700,7 @@ class Trader:
                "error": self.error, "acct_error": self.acct_error if self.key_name or self.acct_error else None,
                "stream_error": self.stream.error if self.stream else None, "unsure": self.unsure,
                "speed": self.real.speed if self.real else None,
-               "history": self.log[mode][-100:][::-1], "market": None, "book": None}
+               "history": self.log[mode][-100:][::-1], "marks": self.marks, "market": None, "book": None}
         coin = self.coin[self.asset]
         out["spot"] = coin[-1][1] if coin else None
         if m:

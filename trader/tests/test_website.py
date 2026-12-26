@@ -57,4 +57,13 @@ c, page, h = call("/", origin=None, **{"Sec-Fetch-Site": "none"}); assert c == 2
 assert b'sandbox="allow-scripts"' in page                                                                                     # the chart runs sealed off
 c, page, h = call("/chart", origin=None, **{"Sec-Fetch-Site": "same-origin"}); assert c == 200 and b"KEX-FTP" in page and "sandbox allow-scripts;" in h["Content-Security-Policy"] + ";" and "127.0.0.1" not in h["Content-Security-Policy"]
 assert call("/chart", origin="https://evil.example")[0] == 403
+# Drawings: kept for both pages, newest wins, and nothing but lines and zones gets in.
+import time
+now = time.time() * 1000; mark = {"t": now, "btc": [{"k": "s", "a": 90000}, {"k": "r", "a": 91000.5, "b": 91200}], "eth": [], "sol": []}
+for bad in ("https://evil.example", "null", None): assert call("/api/marks", mark, bad)[0] == 403 and not t.marks.get("btc"), bad
+assert call("/api/marks", mark)[0] == 200 and call("/api/state")[1]["marks"]["btc"] == mark["btc"] and u.read_json(u.DATA / "marks.json", {})["btc"] == mark["btc"]
+assert call("/api/marks", {**mark, "t": now - 5, "btc": []}, mine)[0] == 200 and t.marks["btc"] == mark["btc"]                  # older
+for bad in ({"t": now * 2}, {"t": "x"}, {}, {"btc": [{"k": "<b>", "a": 1}]}, {"btc": [{"k": "s"}]}, {"btc": [{"k": "s", "a": -1}]}, {"btc": [{"k": "s", "a": float("nan")}]}, {"btc": [{"k": "s", "a": 1}] * 31}, {"btc": "zz"}):
+    assert call("/api/marks", {**mark, "t": now + 9, **bad} if bad else {})[0] == 400 and t.marks["btc"] == mark["btc"], bad
+assert call("/api/marks", {**mark, "t": now + 9, "btc": [], "note": "x" * 50}, mine)[0] == 200 and t.marks["btc"] == [] and "note" not in t.marks
 print("ok   website checks")

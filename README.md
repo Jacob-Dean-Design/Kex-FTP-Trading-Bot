@@ -16,6 +16,10 @@ All public, with no key: Polymarket US (blue line, target, costs, results), Coin
 
 The chat is the public comments on Polymarket's international site for the same markets, asked for every 30 seconds. It is shown as plain text. Adverts, web addresses and messages reported on Polymarket are left out (`advert` in `index.html`).
 
+Polymarket US allows 25 requests a second from one internet connection. This page sends it about 2 a second, fewer in a hidden tab, none while a trade goes out, and rests when the limit was reached.
+
+Support and resistance lines and zones are kept in your browser. While the site is connected to KEX-FTP Trader, both show the same ones.
+
 ## One-click trading
 
 `trader/` is KEX-FTP Trader, a small app for your own computer (`kex-ftp-trader.zip` is the download). The site sends a click to it at `127.0.0.1:8770`, and it places the order with your Polymarket US key. Never put a key in this repository: it is public.
