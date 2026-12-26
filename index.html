@@ -35,8 +35,8 @@ button,input,select{font:inherit;color:inherit}
 #call.up{background:#08745a;color:#fff}#call.down{background:#c2233c;color:#fff}
 #call.up .mute,#call.down .mute{color:#ffffffe0}#call.up #prog,#call.down #prog{background:#ffffff38}#call.up #prog i,#call.down #prog i{background:#fff}
 .top{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:end}
-.top b{display:block;font-size:clamp(24px,3.2vw,32px);font-weight:600;letter-spacing:-.03em;line-height:1.2}
-.top>div:nth-child(4){margin-inline-end:auto}
+.top b{display:block;font-size:clamp(22px,2.5vw,27px);font-weight:600;letter-spacing:-.03em;line-height:1.2}
+.top>div:nth-child(5){margin-inline-end:auto}
 .u{color:var(--upt)}.d{color:var(--downt)}
 #state{font-size:14px;color:var(--mute);display:flex;align-items:center;gap:7px}#state::before{content:"";width:8px;height:8px;border-radius:9px;background:var(--up)}
 #state.bad{color:var(--downt)}#state.bad::before{background:var(--down)}#state.wait::before{background:var(--mute)}
@@ -103,6 +103,7 @@ footer{color:var(--mute);font-size:14px;padding:6px 4px;max-width:78ch}
 <section class="card" aria-label="Chart">
   <div class="top">
     <div><span class="mute">Polymarket price</span><b id="now">–</b></div>
+    <div><span class="mute">Coinbase price</span><b id="cbp">–</b></div>
     <div><span class="mute">Target</span><b id="line">–</b></div>
     <div><span class="mute" id="leadl">Difference</span><b id="lead">–</b></div>
     <div><span class="mute" id="gapl">Coinbase gap</span><b id="gap">–</b></div>
@@ -139,7 +140,7 @@ footer{color:var(--mute);font-size:14px;padding:6px 4px;max-width:78ch}
   <table id="pos" hidden><tbody></tbody></table>
 </section>
 
-<section class="card callonly">
+<section class="card record" hidden>
   <div class="head"><h2>Track record</h2>
     <div class="ctl">
       <select id="hrs" aria-label="Period"><option value="6">Last 6 hours</option><option value="24">Last 24 hours</option><option value="0">All saved here</option></select>
@@ -160,7 +161,7 @@ footer{color:var(--mute);font-size:14px;padding:6px 4px;max-width:78ch}
   <p><b>A high win rate is not the same as profit.</b> A call bought at 91 cents wins 9 cents or loses 91, so about 92 in 100 must be right just to break even.</p>
   <p><b>The 15 minute rules are weaker.</b> On 30 unseen days of Bitcoin markets they averaged about +1 cent a contract at API fees, with ranges from about −3 to +4. They were tested every 10 seconds; this page checks once a minute.</p>
   <p><b>Ethereum and Solana have no calls yet.</b> The rules were built on Bitcoin. Calls for the other two stay off until rules have been tested on their own past markets.</p>
-  <p><b>The track record is worked out from past prices,</b> with the same code that makes live calls. It includes markets from when this page was closed, and every losing call. A real order placed seconds later may cost more.</p>
+  <p class="record" hidden><b>The track record is worked out from past prices,</b> with the same code that makes live calls. It includes markets from when this page was closed, and every losing call. A real order placed seconds later may cost more.</p>
   <p><b>Prices.</b> Polymarket US gives the blue line, the target, the costs and the results. Candles are Coinbase's, so they can sit a little above or below the blue line. Our chance is worked out from Binance's one second prices, which the rules were tested on.</p>
 </div></details>
 <footer>None of these calls has a proven profit. For research and education, not financial advice. This page collects nothing. It can only trade through KEX-FTP Trader running on your own computer, when you click. Not affiliated with Polymarket, Coinbase or Binance.</footer>
@@ -231,7 +232,8 @@ const Engine = (() => {
 </script>
 <script>
 {
-const $ = id => document.getElementById(id), GW = 'https://gateway.polymarket.us/v1', BN = 'https://data-api.binance.vision/api/v3', CB = 'https://api.exchange.coinbase.com';
+const $ = id => document.getElementById(id), GW = 'https://gateway.polymarket.us/v1', BN = 'https://data-api.binance.vision/api/v3', CB = 'https://api.exchange.coinbase.com', CBWS = 'wss://ws-feed.exchange.coinbase.com';
+const SHOW_RECORD = false; // true brings the track record back
 const { COINS, RULES, slug, model, side, judge, paid, mid } = Engine;
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem('kexftp:' + k)) ?? d; } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem('kexftp:' + k, JSON.stringify(v)); } catch {} };
@@ -306,12 +308,38 @@ const livePoly = () => cur && once('p' + cur.coin, async () => {
   if (M.has(m.start - 1)) m.line = M.get(m.start - 1);
   for (const s of M.keys()) if (s < t - 5000) M.delete(s);
 });
+// Coinbase's live stream: every trade as it happens. Asking for candles is the starting point, the check, and the backup.
+const CS = { ws: null, coin: '', heard: 0, tries: 0, made: 0 }, tick = { btc: null, eth: null, sol: null };
+const streaming = coin => !!CS.ws && CS.ws.readyState === 1 && CS.coin === coin && Date.now() - CS.heard < 6000;
+function trade(coin, id, price, t) { // t: seconds
+  const old = tick[coin]; if (!(price > 0) || !t || (old && id <= old.id)) return; tick[coin] = { id, p: price, t };
+  for (const tf of Object.keys(TF)) { const M = bars[coin + tf]; if (!M || !M.size) continue; const k = Math.floor(t / tf) * tf, b = M.get(k); if (b) { b[1] = Math.max(b[1], price); b[2] = Math.min(b[2], price); b[3] = price; } else if (M.has(k - tf)) M.set(k, [price, price, price, price]); }
+  soon();
+}
+function stream() { // opens, repairs and re-points the connection; called once a second
+  const coin = cfg.coin, t = Date.now(), ask = (type, c) => CS.ws.send(JSON.stringify({ type, product_ids: [c.toUpperCase() + '-USD'], channels: ['matches', 'heartbeat'] }));
+  if (CS.ws && (CS.ws.readyState > 1 || t - Math.max(CS.heard, CS.made) > 10000)) { const w = CS.ws; CS.ws = null; CS.coin = ''; CS.next = t + Math.min(30000, 1000 * 2 ** CS.tries++) * (.5 + Math.random() / 2); w.onmessage = null; try { w.close(); } catch {} }
+  if (!CS.ws) {
+    if (t < (CS.next || 0)) return; CS.made = t; const w = CS.ws = new WebSocket(CBWS);
+    w.onopen = () => { if (CS.ws === w) stream(); };
+    w.onmessage = e => {
+      let d; try { d = JSON.parse(e.data); } catch { return; } const c = String(d.product_id || '').slice(0, 3).toLowerCase(); if (d.type === 'error') return;
+      CS.heard = Date.now(); if (c !== CS.coin) return; if (d.type === 'heartbeat') CS.tries = 0;
+      if (d.type === 'match' || d.type === 'last_match') trade(c, d.trade_id, +d.price, Date.parse(d.time) / 1000);
+    };
+  } else if (CS.ws.readyState === 1 && CS.coin !== coin) { if (CS.coin) ask('unsubscribe', CS.coin); CS.coin = coin; tick[coin] = null; ask('subscribe', coin); }
+}
+let queued = false; const soon = () => { if (queued || document.hidden) return; queued = true; setTimeout(() => requestAnimationFrame(() => { queued = false; if (cur && cur.coin === cfg.coin) { gapline(cur); draw(cur); } }), 90); };
 const liveBars = () => cur && once('b' + cur.coin + cfg.tf, async () => {
   const m = cur, tf = cfg.tf, M = barsOf(m.coin, tf), t = Math.floor(now()), k = Math.floor(t / tf) * tf, a = Math.floor(view(m)[0] / tf) * tf, full = !M.has(k - 2 * tf) || !M.has(a);
-  const d = await get(`${CB}/products/${m.coin.toUpperCase()}-USD/candles?granularity=${tf}&start=${full ? a : k - tf}&end=${t}`);
-  for (const [s, l, h, o, c] of d) M.set(s, [o, h, l, c]); if (d.length) M.at = t;
+  if (!full && streaming(m.coin) && t - (M.at || 0) < 15) return;
+  const d = await get(`${CB}/products/${m.coin.toUpperCase()}-USD/candles?granularity=${tf}&start=${full ? a : k - 2 * tf}&end=${t}`), last = tick[m.coin];
+  for (const [s, l, h, o, c] of d) { const b = M.get(s), newer = last && last.t >= t && Math.floor(last.t / tf) * tf === s; M.set(s, newer ? [o, Math.max(h, b ? b[1] : last.p, last.p), Math.min(l, b ? b[2] : last.p, last.p), last.p] : [o, h, l, c]); } if (d.length) M.at = t;
   for (const s of M.keys()) if (s < t - 90 * tf) M.delete(s);
 });
+const coinbase = coin => { // the newest Coinbase price, or null when it is old
+  if (streaming(coin) && tick[coin]) return tick[coin].p; const M = barsOf(coin, cfg.tf); if (now() - (M.at || 0) > 20) return null; const k = [...M.keys()].reduce((a, b) => Math.max(a, b), 0); return M.get(k)?.[3] ?? null;
+};
 const livePast = () => cur && cfg.tf > 60 && once('q' + cur.coin + cfg.tf, async () => { // the blue line further back than the last hour
   const { coin } = cur, tf = cfg.tf, have = past[coin + tf], a = view(cur)[0], t = Math.floor(now()); if (have && t - have.at < 600) return;
   const size = TF[tf][2], n = { '1M': 60, '15M': 900, '1H': 3600, '1D': 86400 }[size], d = await get(`${GW}/asset-prices/history?assets=crypto:${coin}&from=${a}&to=0&bucket=ASSET_PRICE_BUCKET_${size}`);
@@ -327,6 +355,11 @@ function decide(m) { // at each minute mark, once both feeds have passed it
 let AC; function beep(d) { try { AC = AC || new AudioContext(); AC.resume(); [0, .18].forEach((w, i) => { const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime + w; o.frequency.value = d > 0 ? [520, 780][i] : [780, 520][i]; g.gain.setValueAtTime(.15, t); g.gain.exponentialRampToValueAtTime(.001, t + .17); o.connect(g).connect(AC.destination); o.start(t); o.stop(t + .18); }); } catch {} }
 
 const ruleName = id => Object.values(RULES).flat().find(r => r.id === id)?.name || id;
+function gapline(m) {
+  const dp = m.coin === 'sol' ? 3 : 2, p = now() - (m.polyAt || 0) < 12 ? poly[m.coin].get(m.polyAt) : null, cb = coinbase(m.coin), gap = p && cb ? cb - p : null, same = Math.abs(gap) < .5 / 10 ** dp;
+  $('gapl').textContent = gap == null || same ? 'Coinbase gap' : gap > 0 ? 'Coinbase higher by' : 'Coinbase lower by'; $('gap').textContent = gap == null ? '–' : usd(Math.abs(gap), dp);
+  $('cbp').textContent = cb ? usd(cb, dp) : '–'; $('gapt').textContent = gap == null ? 'Waiting for both prices' : 'Polymarket’s price is a 60 second average, so part of the gap is just Polymarket catching up.';
+}
 function paint() {
   const t = now(), C = COINS[cfg.coin];
   if (!cur || cur.coin !== cfg.coin || cur.win !== cfg.win || t >= cur.start + cur.win) { const old = cur; cur = fresh(); if (old && old.coin === cur.coin) cur.polyAt = old.polyAt; livePrices(); liveSecs(); liveLine(); livePoly(); liveBars(); if (old && old.coin === cur.coin && old.win === cur.win) setTimeout(record, 35000); }
@@ -334,7 +367,7 @@ function paint() {
   $('left').textContent = Math.floor(left / 60) + ':' + String(Math.floor(left % 60)).padStart(2, '0');
   $('prog').firstChild.style.width = Math.min(100, 100 * sec / m.win) + '%';
   $('when').textContent = `${C.name}, ${clock(m.start)} to ${clock(m.start + m.win)}`;
-  const okP = t - m.priceAt < 12, okS = t - m.secAt < 8, okL = t - (m.polyAt || 0) < 12, okB = t - (barsOf(m.coin, cfg.tf).at || 0) < 20, wait = sec < 12 && !(okP && okS && okL && okB) || t - began < 12 && !okL;
+  const okP = t - m.priceAt < 12, okS = t - m.secAt < 8, okL = t - (m.polyAt || 0) < 12, okB = coinbase(m.coin) != null && barsOf(m.coin, cfg.tf).size > 0, wait = sec < 12 && !(okP && okS && okL && okB) || t - began < 12 && !okL;
   $('state').textContent = wait ? 'Connecting' : !okP || !okL ? 'Polymarket delayed' : !okS ? 'Binance delayed' : !okB ? 'Coinbase delayed' : 'Live'; $('state').className = wait ? 'wait' : okP && okS && okL && okB ? '' : 'bad';
   const k = m.call; $('call').className = 'card' + (k ? (k.d > 0 ? ' up' : ' down') : '');
   const r = m.rows[m.rows.length - 1]; let say, why;
@@ -347,9 +380,7 @@ function paint() {
   const p = okL ? poly[m.coin].get(m.polyAt) : null, diff = p && m.line ? p - m.line : null, dp = m.coin === 'sol' ? 3 : 2;
   $('now').textContent = p ? usd(p, dp) : '–'; $('line').textContent = m.line ? usd(m.line, dp) : '–';
   $('lead').textContent = diff == null ? '–' : (diff >= 0 ? '▲ ' : '▼ ') + usd(Math.abs(diff), dp); $('lead').className = diff == null ? '' : diff >= 0 ? 'u' : 'd'; $('leadl').textContent = diff == null ? 'Difference' : diff >= 0 ? 'Above target' : 'Below target';
-  const cb = okB ? barsOf(m.coin, cfg.tf).get(Math.floor(barsOf(m.coin, cfg.tf).at / cfg.tf) * cfg.tf)?.[3] : null, gap = p && cb ? cb - p : null, gd = Math.abs(gap) < .5 / 10 ** dp;
-  $('gapl').textContent = gap == null || gd ? 'Coinbase gap' : gap > 0 ? 'Coinbase higher by' : 'Coinbase lower by'; $('gap').textContent = gap == null ? '–' : usd(Math.abs(gap), dp);
-  $('gapt').textContent = gap == null ? 'Waiting for both prices' : `Coinbase is at ${usd(cb, dp)}. Polymarket’s price is a 60 second average, so part of the gap is just Polymarket catching up.`;
+  gapline(m);
   const last = m.secAt, md = last > m.start ? model(P, m.start, m.win, Math.min(last - m.start, m.win - 1)) : null;
   pub = okP && r ? { UP: Math.round(r[0] * 100), DOWN: Math.round(r[1] * 100) } : {}; ticket(); $('fair').textContent = md && okS ? Math.round(md.up * 100) + '%' : '–';
   if ($('rules').closest('details').open) {
@@ -447,7 +478,7 @@ $('chart').addEventListener('pointerleave', () => { hover = null; if (cur) draw(
 const KEY = () => `rec1:${cfg.coin}:${cfg.win}`;
 let busy = 0;
 async function record() { // works out every finished market in the period that isn't saved yet
-  if (!COINS[cfg.coin].calls) { gen++; return; }
+  if (!SHOW_RECORD || !COINS[cfg.coin].calls) { gen++; return; }
   const g = ++gen, { coin, win } = cfg, key = KEY(), rec = load(key, {}), t = now(), end = Math.floor(t / win) * win - win, first = end - (cfg.hrs || 6) * 3600 + win, todo = [];
   for (let s = end; s >= first; s -= win) if (!rec[s]) todo.push(s);
   show(rec); if (!todo.length) return; busy = 1; let done = 0, bad = 0; const res = {}, live = () => g === gen;
@@ -484,7 +515,7 @@ function show(rec, part, bad) {
 // ---------- Controls ----------
 function ui() {
   for (const b of $('coins').children) b.setAttribute('aria-pressed', b.dataset.c === cfg.coin); for (const b of $('wins').children) b.setAttribute('aria-pressed', +b.dataset.w === cfg.win);
-  $('snd').setAttribute('aria-pressed', cfg.sound); for (const e of document.querySelectorAll('.callonly')) e.hidden = !COINS[cfg.coin].calls; $('hrs').value = cfg.hrs; $('fee').value = cfg.fee; $('ck').textContent = `Coinbase ${cfg.coin.toUpperCase()}/USD, ${TF[cfg.tf][0]}`; $('pk').textContent = cfg.tf === 60 ? 'Polymarket price, a 60 second average' : 'Polymarket price'; for (const b of $('tfs').children) b.setAttribute('aria-pressed', +b.dataset.t === cfg.tf); save('cfg', cfg);
+  $('snd').setAttribute('aria-pressed', cfg.sound); for (const e of document.querySelectorAll('.callonly')) e.hidden = !COINS[cfg.coin].calls; for (const e of document.querySelectorAll('.record')) e.hidden = !SHOW_RECORD || !COINS[cfg.coin].calls; $('hrs').value = cfg.hrs; $('fee').value = cfg.fee; $('ck').textContent = `Coinbase ${cfg.coin.toUpperCase()}/USD, ${TF[cfg.tf][0]}`; $('pk').textContent = cfg.tf === 60 ? 'Polymarket price, a 60 second average' : 'Polymarket price'; for (const b of $('tfs').children) b.setAttribute('aria-pressed', +b.dataset.t === cfg.tf); save('cfg', cfg);
 }
 const pick = () => { all = false; ui(); paint(); record(); if (T) { tell(''); usemarket(); } };
 $('coins').addEventListener('click', e => { const c = e.target.dataset.c; if (c && c !== cfg.coin) { cfg.coin = c; pick(); } });
@@ -498,7 +529,7 @@ $('more').addEventListener('click', () => { all = !all; show(load(KEY(), {})); }
 
 const every = (ms, f) => { const go = async () => { try { await f(); } catch {} setTimeout(go, ms); }; go(); };
 const sync = async () => { const a = Date.now(), d = await get(BN + '/time'), b = Date.now(); skew = d.serverTime - (a + b) / 2; };
-(async () => { ui(); try { await sync(); } catch {} paint(); every(1000, liveSecs); every(3000, livePrices); every(1000, livePoly); every(3000, liveBars); every(5000, livePast); every(6000, liveLine); if (cfg.trade && self === top) connect(); every(700, async () => { if (T && !document.hidden) { await sync2(); ticket(); } }); every(600000, sync); setInterval(paint, 500); record(); })();
+(async () => { ui(); try { await sync(); } catch {} paint(); every(1000, liveSecs); every(3000, livePrices); every(1000, livePoly); every(1000, stream); every(3000, liveBars); every(5000, livePast); every(6000, liveLine); if (cfg.trade && self === top) connect(); every(700, async () => { if (T && !document.hidden) { await sync2(); ticket(); } }); every(600000, sync); setInterval(paint, 500); record(); })();
 }
 </script>
 </body>

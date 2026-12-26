@@ -1,6 +1,6 @@
 # KEX-FTP signals
 
-Live Up or Down signals for Bitcoin 5 and 15 minute markets on Polymarket US, with a track record. Ethereum and Solana have charts and prices, with calls off until rules are tested on them.
+Live Up or Down signals for Bitcoin 5 and 15 minute markets on Polymarket US. Ethereum and Solana have charts and prices, with calls off until rules are tested on them.
 
 The whole site is `index.html`. It has no server and no keys.
 
@@ -12,13 +12,15 @@ GitHub Pages publishes it from the `main` branch, `/ (root)` folder. To turn tha
 
 ## Where the prices come from
 
-All public, with no key: Polymarket US (blue line, target, costs, results), Coinbase (candles) and Binance (the one second prices the call rules use).
+All public, with no key: Polymarket US (blue line, target, costs, results), Coinbase (candles and live trades) and Binance (the one second prices the call rules use).
 
 ## One-click trading
 
 `trader/` is KEX-FTP Trader, a small app for your own computer (`kex-ftp-trader.zip` is the download). The site sends a click to it at `127.0.0.1:8770`, and it places the order with your Polymarket US key. Never put a key in this repository: it is public.
 
 The app accepts trades only from its own page and from `https://jacob-dean-design.github.io`, and only after you allow it in its Settings. The site can't read the key, turn on real money or change your limits. If the site's address changes, change `SITE` in `trader/kex_trader.py`.
+
+The track record is hidden. To bring it back, set `SHOW_RECORD` to `true` in `index.html`.
 
 ## Changing the rules
 
