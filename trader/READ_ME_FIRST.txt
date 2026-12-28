@@ -25,6 +25,8 @@ GOOD TO KNOW
 - The Finished row shows whether the last markets ended Up or Down. A result takes about a minute to come in.
 - The chart and the calls are the KEX-FTP website's. The app tells that chart only when you bought, which side
   and at what price, so it can draw the mark. It can't see the rest of your account or your key.
+- The Candles button above the chart turns the candles off, so only the Polymarket line and the volume are left.
+  The app remembers your choice.
 - Support and Resistance above the chart draw lines and zones: click for a line, drag for a zone. The app and
   the website show the same drawings while they are connected.
 - Polymarket US allows 25 requests a second from one internet connection, and your other programs and open

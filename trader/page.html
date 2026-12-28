@@ -117,11 +117,13 @@ group("kind",[["market","Market"],["limit","Limit"]],()=>kind,k=>{kind=k;$("kind
 group("tabs",[["held","Positions"],["orders","Open orders"],["history","History"]],()=>tab,t=>{tab=t;rowsKey="";$("tabs").sync();lists()});
 // ---- the website's own chart and calls. It runs sealed off: it can't reach this page, your account or your key.
 const SITE_CHART=`https://jacob-dean-design.github.io/Kex-FTP-Trading-Bot/?${Date.now()}#embed`,frame=$("frame"),framed=()=>of=="COIN"&&!!S&&["BTC","ETH","SOL"].includes(S.asset);
-let frameUp=false,called="";const tellFrame=()=>{if(frameUp&&framed())frame.contentWindow.postMessage({coin:S.asset.toLowerCase(),win:S.minutes*60,marks:S.marks,trade:tradeNow()},"*")};
+let frameUp=false,called="";const tellFrame=()=>{if(frameUp&&framed())frame.contentWindow.postMessage({coin:S.asset.toLowerCase(),win:S.minutes*60,marks:S.marks,trade:tradeNow(),...(candles==null?{}:{candles})},"*")};
+// Whether the chart shows candles. The chart is sealed off and can't remember it, so this page does.
+let candles=null;try{candles={on:true,off:false}[localStorage.getItem("candles")]??null}catch{}
 // Only when and at what price you bought, so the chart can mark it. Not the size, your cash or your account.
 const tradeNow=()=>{const h=mine("UP")||mine("DOWN");return h?{slug:h.slug,side:h.side,buys:h.buys}:null};let toldTrade="null";
 addEventListener("message",e=>{if(e.source!=frame.contentWindow||!e.data)return;const{kexftp:k,value:v}=e.data;
- if(k=="ready"){frameUp=true;tellFrame()}if(k=="height"&&v>0)frame.style.height=Math.max(300,Math.min(1600,Math.ceil(v)))+"px";if(k=="marks"&&S){try{post("/api/marks",JSON.parse(v)).catch(()=>{})}catch{}}if(k=="call"){called=String(v).slice(0,60);draw()}});
+ if(k=="ready"){frameUp=true;tellFrame()}if(k=="height"&&v>0)frame.style.height=Math.max(300,Math.min(1600,Math.ceil(v)))+"px";if(k=="marks"&&S){try{post("/api/marks",JSON.parse(v)).catch(()=>{})}catch{}}if(k=="candles"&&(v=="on"||v=="off")){candles=v=="on";try{localStorage.setItem("candles",v)}catch{}}if(k=="call"){called=String(v).slice(0,60);draw()}});
 function showFrame(){const on=framed();for(const[i,h]of[["frame",!on],["facts",on],["size",on],["read",on],["c",on]])$(i).hidden=h;if(!on)return;
  if(!frame.src){frame.src=SITE_CHART;setTimeout(()=>{if(!frameUp)frame.src="/chart#embed"},6000)}tellFrame()}
 function charts(){showFrame();group("of",[["COIN",S&&!framed()&&of=="COIN"?S.asset+" price":"Chart and calls"],["UP","Up odds"],["DOWN","Down odds"]],()=>of,v=>{of=v;size=of=="COIN"?60:15;sizes();$("of").sync();showFrame();load();draw()});sizes()}
