@@ -16,15 +16,20 @@ GOOD TO KNOW
 - Sell Up and Sell Down sell everything you hold on that side of the market on show, at once.
   A waiting take profit is taken off first, so nothing is sold twice.
 - The amount you type stays until you change it. Practice and real money each keep their own.
-- Your open trade shows on a small chart under the Sell buttons, and on Up odds and Down odds: your entry, the
-  price now and your take profit. Drag the green line to move the take profit. The real order changes once,
-  when you let go. Press Escape before letting go to leave it as it was.
+- Your take profit is the green line on the big chart. Drag it to move the take profit. The real order changes
+  once, when you let go. Press Escape before letting go to leave it as it was. With no take profit set, drag
+  the small tag beside the price instead.
+- The Bitcoin chart is in dollars and a take profit is in cents, so read the line by its tag, not by the dollar
+  scale. The further it is from the price now, the more cents are left to go. It is above the price for Up and
+  below it for Down, and they meet when the take profit sells.
+- Up odds and Down odds are in cents: they show your entry, the price now and the take profit where they are.
 - The line can't be dropped at or below the price now, because that would sell at once. If Polymarket US turns
   the new order away, the app puts the old take profit back and says so.
 - On the Bitcoin chart, "Bought Up" or "Bought Down" marks Bitcoin's price when you bought.
 - The Finished row shows whether the last markets ended Up or Down. A result takes about a minute to come in.
 - The chart and the calls are the KEX-FTP website's. The app tells that chart only when you bought, which side
-  and at what price, so it can draw the mark. It can't see the rest of your account or your key.
+  and at what price, and how much space the green line needs. It can't see the rest of your account or your
+  key, and it can't move your take profit: the app draws the line on top and sends the change itself.
 - The Candles button above the chart turns the candles off, so only the Polymarket line and the volume are left.
   The app remembers your choice.
 - Support and Resistance above the chart draw lines and zones: click for a line, drag for a zone. The app and

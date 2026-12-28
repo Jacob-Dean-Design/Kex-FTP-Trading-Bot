@@ -24,7 +24,8 @@ main{max-width:1440px;margin:0 auto;padding:20px 22px 50px;display:grid;gap:22px
 .fact small{display:block;color:var(--mute);font-size:12px}.fact b{font-size:20px;font-weight:650}#left{margin-left:auto;text-align:right}
 .tools{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin:16px 0 8px}.tools .tabs button{padding:5px 10px;font-size:14px}
 #read{font-size:13px;color:var(--mute);margin-left:auto;min-height:19px}
-canvas{display:block;width:100%;height:400px;touch-action:pan-y;cursor:crosshair}#tc{height:230px;margin-top:8px}#thint{font-size:13px;margin-top:6px}
+canvas{display:block;width:100%;height:400px;touch-action:pan-y;cursor:crosshair}
+.stage{position:relative}#lines{position:absolute;inset:0 auto auto 0}.tpl{position:absolute;height:24px;cursor:ns-resize;touch-action:none;user-select:none;-webkit-user-select:none}.tpl::before{content:"";position:absolute;left:0;right:0;top:11px;border-top:2px solid var(--up)}.tpl.on::before{border-top-width:3px}.tpl span{position:absolute;top:1px;height:22px;padding:0 9px 0 7px;border-radius:5px;background:var(--up);color:var(--upink);font-size:13px;font-weight:650;line-height:22px;white-space:nowrap}.tpl.new{width:max-content!important}.tpl.new::before{content:none}.tpl.new span{position:static;display:block;background:var(--hi);color:var(--ink);box-shadow:inset 0 0 0 1px var(--up)}
 #past{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;font-size:14px;margin:0 0 12px}.res{white-space:nowrap}.res small{color:var(--mute);margin-right:5px;font-size:13px}.res b{font-weight:600}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
 .book{display:grid;grid-template-columns:1fr 1fr;gap:0 22px;margin-top:10px}.lv{display:grid;grid-template-columns:52px 1fr 1fr;padding:3px 8px;position:relative;font-size:14px;text-align:right}.lv>*{position:relative}.lv>span:first-child{text-align:left;font-weight:600}.lv i{position:absolute;inset:1px auto 1px 0;border-radius:3px;opacity:.16}.lv.h{color:var(--mute);font-size:12px;grid-template-columns:auto 1fr 1fr}
@@ -59,8 +60,8 @@ dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);bord
 <div class="fact num" id="left"><small>Time left</small><b id="clock">–</b></div></div>
 <div class="tools"><div class="tabs" id="of" role="group" aria-label="Chart"></div><div class="tabs" id="size" role="group" aria-label="Candle size"></div><div id="read" class="num"></div></div>
 <div id="past" class="num" role="group" aria-label="How the last markets finished" hidden></div>
-<iframe id="frame" title="Coinbase candles, Polymarket's price, the target and the current call" sandbox="allow-scripts" referrerpolicy="no-referrer" hidden></iframe>
-<canvas id="c" role="img" aria-label="Candlestick chart"></canvas></section>
+<div class="stage"><iframe id="frame" title="Coinbase candles, Polymarket's price, the target and the current call" sandbox="allow-scripts" referrerpolicy="no-referrer" hidden></iframe>
+<canvas id="c" role="img" aria-label="Candlestick chart"></canvas><div id="lines" class="num"></div></div></section>
 <section class="panel"><div class="line"><h2>Order book</h2><span class="mute" id="age"></span></div><div class="book num" id="book"></div></section>
 <section><div class="tabs" id="tabs" role="group" aria-label="Your account"></div><div class="scroll num" id="list"></div></section>
 </div>
@@ -74,8 +75,7 @@ dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);bord
 <button class="primary" id="trade" hidden></button>
 <div class="two num" role="group" aria-label="Sell now"><button class="out" id="sUP"><span>Sell Up</span><small></small></button><button class="out" id="sDOWN"><span>Sell Down</span><small></small></button></div>
 <p id="msg" role="status"></p>
-<div class="sum num sep" id="sum"></div>
-<section class="sep" id="tcard" hidden><div class="line"><h2 id="tname"></h2><b class="num" id="tgain"></b></div><canvas id="tc" role="img" aria-label="Chart of your open trade: entry, price now and take profit"></canvas><p class="mute" id="thint"></p></section></aside></main>
+<div class="sum num sep" id="sum"></div></aside></main>
 
 <dialog id="dkey"><form method="dialog"><h2>Connect Polymarket US</h2>
 <div id="keyin"><ol><li>Sign in at <a href="https://polymarket.us/developer" target="_blank" rel="noopener">polymarket.us/developer</a> the same way you sign in to the app.</li><li>Create a key. The secret is shown only once.</li><li>Paste both parts here.</li></ol></div>
@@ -117,13 +117,14 @@ group("kind",[["market","Market"],["limit","Limit"]],()=>kind,k=>{kind=k;$("kind
 group("tabs",[["held","Positions"],["orders","Open orders"],["history","History"]],()=>tab,t=>{tab=t;rowsKey="";$("tabs").sync();lists()});
 // ---- the website's own chart and calls. It runs sealed off: it can't reach this page, your account or your key.
 const SITE_CHART=`https://jacob-dean-design.github.io/Kex-FTP-Trading-Bot/?${Date.now()}#embed`,frame=$("frame"),framed=()=>of=="COIN"&&!!S&&["BTC","ETH","SOL"].includes(S.asset);
-let frameUp=false,called="";const tellFrame=()=>{if(frameUp&&framed())frame.contentWindow.postMessage({coin:S.asset.toLowerCase(),win:S.minutes*60,marks:S.marks,trade:tradeNow(),...(candles==null?{}:{candles})},"*")};
+let frameUp=false,called="";const tellFrame=()=>{if(frameUp&&framed())frame.contentWindow.postMessage({coin:S.asset.toLowerCase(),win:S.minutes*60,marks:S.marks,trade:tradeNow(),room,...(candles==null?{}:{candles})},"*")};
 // Whether the chart shows candles. The chart is sealed off and can't remember it, so this page does.
-let candles=null;try{candles={on:true,off:false}[localStorage.getItem("candles")]??null}catch{}
-// Only when and at what price you bought, so the chart can mark it. Not the size, your cash or your account.
+let candles=null,seen=null,room={up:0,down:0};try{candles={on:true,off:false}[localStorage.getItem("candles")]??null}catch{}
+// Only when and at what price you bought, so the chart can mark it, and how much room your take profit line needs. Not the size, your cash or your account.
+// The chart answers with where its price line is. This page draws the take profit there and sends the change itself, so the website can't.
 const tradeNow=()=>{const h=mine("UP")||mine("DOWN");return h?{slug:h.slug,side:h.side,buys:h.buys}:null};let toldTrade="null";
 addEventListener("message",e=>{if(e.source!=frame.contentWindow||!e.data)return;const{kexftp:k,value:v}=e.data;
- if(k=="ready"){frameUp=true;tellFrame()}if(k=="height"&&v>0)frame.style.height=Math.max(300,Math.min(1600,Math.ceil(v)))+"px";if(k=="marks"&&S){try{post("/api/marks",JSON.parse(v)).catch(()=>{})}catch{}}if(k=="candles"&&(v=="on"||v=="off")){candles=v=="on";try{localStorage.setItem("candles",v)}catch{}}if(k=="call"){called=String(v).slice(0,60);draw()}});
+ if(k=="ready"){frameUp=true;tellFrame()}if(k=="height"&&v>0)frame.style.height=Math.max(300,Math.min(1600,Math.ceil(v)))+"px";if(k=="marks"&&S){try{post("/api/marks",JSON.parse(v)).catch(()=>{})}catch{}}if(k=="candles"&&(v=="on"||v=="off")){candles=v=="on";try{localStorage.setItem("candles",v)}catch{}}if(k=="price"){const[y,l,r,t,b]=String(v).split(",").map(Number);seen=[y,l,r,t,b].every(isFinite)&&v!==""&&b-t>60&&r-l>60?{y,l,r,t,b}:null;lines()}if(k=="call"){called=String(v).slice(0,60);draw()}});
 function showFrame(){const on=framed();for(const[i,h]of[["frame",!on],["facts",on],["size",on],["read",on],["c",on]])$(i).hidden=h;if(!on)return;
  if(!frame.src){frame.src=SITE_CHART;setTimeout(()=>{if(!frameUp)frame.src="/chart#embed"},6000)}tellFrame()}
 function charts(){showFrame();group("of",[["COIN",S&&!framed()&&of=="COIN"?S.asset+" price":"Chart and calls"],["UP","Up odds"],["DOWN","Down odds"]],()=>of,v=>{of=v;size=of=="COIN"?60:15;sizes();$("of").sync();showFrame();load();draw()});sizes()}
@@ -198,7 +199,7 @@ function draw(){if(!S)return;if(sumMode!=S.mode){sumMode=S.mode;$("amt").value=s
  else if(b&&!b.live)text=S.key?(S.stream_error||"Connecting to live prices."):"Without your account connected, prices refresh every few seconds and sizes are unknown. Connect it for the live order book.";
  bar.hidden=!text;bar.textContent=text;bar.className="bar"+(bad?" bad":"");
  $("age").textContent=!b?"":b.live?"Live"+(S.speed&&S.speed.link?`, ${S.speed.link} ms to Polymarket`:""):b.age==null?"Delayed":`${Math.round(b.age)} seconds old`;
- card();finished();ladder();lists();charted()}
+ finished();ladder();lists();charted()}
 
 function ladder(){const b=S.book;if(!b)return $("book").replaceChildren();const down=of=="DOWN",f=r=>r.map(([p,q])=>[100-p,q]);const asks=(down?f(b.bids):b.offers),bids=(down?f(b.offers):b.bids);
  const top=Math.max(1,...asks.map(x=>x[1]),...bids.map(x=>x[1]));
@@ -224,12 +225,11 @@ function lists(){const box=$("list");
  if(tab=="history")t=S.history.length&&table(["Time","What","Market","Side","Contracts","Price","Profit before fees"],S.history.map(h=>[new Date(h.t*1000).toLocaleTimeString([],{hour:"numeric",minute:"2-digit",second:"2-digit"}),h.what,h.slug?nameOf(h.slug):"",h.side?pill(h.side):"",h.size?amt(h.size):"",h.price==null?"":ct(h.price),h.gain==null?"":el("b",{className:h.gain<0?"down":"up",textContent:usd(h.gain)})]));
  box.replaceChildren(t||el("p",{className:"empty",textContent:{held:"No open positions.",orders:"No open orders.",history:"Orders you place here will show up here."}[tab]}))}
 
-// ---- candles: the big chart, and a small one of your open trade beside the Sell buttons
-const cv=$("c"),big={cv,bars:[],span:70,tall:true},small={cv:$("tc"),bars:[],span:60,size:15};
-big.of=()=>of;big.sz=()=>size;small.of=()=>small.side;small.sz=()=>15;
+// ---- candles
+const cv=$("c"),big={cv,bars:[],span:70,of:()=>of,sz:()=>size};
 const keyOf=c=>c.of()+c.sz()+(S?S.asset+(c.of()=="COIN"?"":S.market?.slug):"");
 async function fetchBars(c){const k=keyOf(c);try{const r=await fetch(`/api/candles?of=${c.of()}&size=${c.sz()}`);if(!r.ok)return;const d=await r.json();if(k!=keyOf(c))return;c.bars=d;c.key=k;chart(c)}catch{}}
-const load=()=>{if(!framed())fetchBars(big);if(small.side)fetchBars(small)};
+const load=()=>{if(!framed())fetchBars(big)};
 // What the price is right now: what you would get for a sell while you hold that side, or else the middle of the best buyer and seller.
 function nowOf(s){const b=book(s);return b.ask!=null&&b.bid!=null?(b.ask+b.bid)/2:b.bid??b.ask}
 function live(c){const s=c.of(),p=s=="COIN"?S&&S.spot:nowOf(s),z=c.sz(),k=Math.floor(local.now/z)*z,v=c.bars;if(p==null||!v.length||c.key!=keyOf(c))return v;const l=v.at(-1);
@@ -238,7 +238,7 @@ function live(c){const s=c.of(),p=s=="COIN"?S&&S.spot:nowOf(s),z=c.sz(),k=Math.f
 const gainAt=(h,p,q)=>h.entry==null?null:q*(p-h.entry)/1e4-(h.fee||0)*q/h.size,signed=v=>(v>0?"+":"")+usd(v);
 function chart(c){const cv=c.cv,g=cv.getContext("2d"),r=cv.getBoundingClientRect(),dpr=devicePixelRatio||1,W=r.width,H=r.height;if(!W)return;if(cv.width!=Math.round(W*dpr)||cv.height!=Math.round(H*dpr)){cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr)}
  g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);g.font="12px system-ui,sans-serif";const css=getComputedStyle(document.documentElement),C=n=>css.getPropertyValue("--"+n).trim(),side=c.of(),odds=side!="COIN",size=c.sz(),R=odds?52:78,B=24,w=W-R,h=H-B;
- const v=live(c).slice(-Math.min(c.span,Math.max(10,Math.floor(w/3)))),read=t=>{if(c.tall)$("read").textContent=t};g.fillStyle=C("mute");c.lines=null;
+ const v=live(c).slice(-Math.min(c.span,Math.max(10,Math.floor(w/3)))),read=t=>{$("read").textContent=t};g.fillStyle=C("mute");c.lines=c.at=null;
  if(!v.length){g.textAlign="center";g.fillText(S&&!S.error?"Waiting for prices…":"No prices yet.",w/2,h/2);read("");return}
  // the lines: target, entry, take profits, and the price now
  const own=odds?mine(side):null,D=drag&&drag.c==c?drag:null,L=[];if(!odds&&S&&S.market&&S.market.beat)L.push({p:S.market.beat,t:"To beat",c:C("gold"),d:[6,4]});
@@ -247,18 +247,19 @@ function chart(c){const cv=c.cv,g=cv.getContext("2d"),r=cv.getBoundingClientRect
   const m=D||(moving&&moving.slug==own.slug&&moving.side==side?moving:null);if(m)L.push({p:m.p,t:m==moving?`Moving to ${m.p}¢…`:`${m.low?"Can't go lower, take":"Take"} profit ${signed(gainAt(own,m.p,m.q))}`,c:C("up"),d:[],k:"tp",on:true})}
  const last=v.at(-1),held=own&&own.bid!=null,at=held?own.bid:last[4],now={p:at,t:held&&own.entry!=null?`Now ${signed((at-own.entry)*own.size/1e4)}`:"",c:C("ink"),d:[2,3],k:"now"};L.push(now);
  let lo,hi;if(D){lo=Math.min(D.lo,Math.max(0,at-1));hi=Math.max(D.hi,at,D.p+(D.hi-D.lo)*.03)}else{lo=Math.min(...v.map(b=>b[3]));hi=Math.max(...v.map(b=>b[2]));const d=hi-lo||hi*1e-4||1,a=lo-d*1.5,z=hi+d*1.5;for(const{p}of L)if(odds||p>a&&p<z){lo=Math.min(lo,p);hi=Math.max(hi,p)}
-  const e=(hi-lo||d)*.1;lo-=e;hi+=e;if(odds){lo=Math.max(0,Math.min(lo,hi-6));hi=Math.min(100,Math.max(hi,lo+6))}}
- const y=p=>(hi-p)/(hi-lo)*(h-8)+4,n=Math.max(v.length,Math.min(c.span,c.tall?30:20)),step=w/n,x=i=>(i+n-v.length+.5)*step,fmt=p=>odds?+p.toFixed(1)+"¢":p.toLocaleString("en-US",{minimumFractionDigits:pd(),maximumFractionDigits:pd()});
- const raw=(hi-lo)/(c.tall?5:3),mag=10**Math.floor(Math.log10(raw)),inc=[1,2,5,10].map(k=>k*mag).find(k=>k>=raw);g.textAlign="left";g.lineWidth=1;
+  const e=(hi-lo||d)*.1;lo-=e;hi+=e;if(odds){lo=Math.max(0,Math.min(lo,hi-6));hi=Math.min(100,Math.max(hi,lo+6))}
+  else{const f=Math.min(.7,room.up/(h-8)),k=Math.min(.7,room.down/(h-8));if((hi-at)/(hi-lo)<f)hi=(at-f*lo)/(1-f);if((at-lo)/(hi-lo)<k)lo=(at-k*hi)/(1-k)}}
+ const y=p=>(hi-p)/(hi-lo)*(h-8)+4,n=Math.max(v.length,Math.min(c.span,30)),step=w/n,x=i=>(i+n-v.length+.5)*step,fmt=p=>odds?+p.toFixed(1)+"¢":p.toLocaleString("en-US",{minimumFractionDigits:pd(),maximumFractionDigits:pd()});
+ const raw=(hi-lo)/5,mag=10**Math.floor(Math.log10(raw)),inc=[1,2,5,10].map(k=>k*mag).find(k=>k>=raw);g.textAlign="left";g.lineWidth=1;
  for(let p=Math.ceil(lo/inc)*inc;p<=hi;p+=inc){g.strokeStyle=C("hi");g.beginPath();g.moveTo(0,Math.round(y(p))+.5);g.lineTo(w,Math.round(y(p))+.5);g.stroke();g.fillStyle=C("mute");g.fillText(fmt(p),w+8,y(p)+4)}
- g.textAlign="center";const every=Math.ceil(90/step);for(let i=v.length-1-Math.floor(every/2);i>=0;i-=every)g.fillText(new Date(v[i][0]*1000).toLocaleTimeString([],{hour:"numeric",minute:"2-digit",...(size<60&&c.tall?{second:"2-digit"}:{})}),Math.max(34,x(i)),H-7);
+ g.textAlign="center";const every=Math.ceil(90/step);for(let i=v.length-1-Math.floor(every/2);i>=0;i-=every)g.fillText(new Date(v[i][0]*1000).toLocaleTimeString([],{hour:"numeric",minute:"2-digit",...(size<60?{second:"2-digit"}:{})}),Math.max(34,x(i)),H-7);
  const bw=Math.max(1,Math.min(14,step*.68));v.forEach((b,i)=>{const[,o,a,l,e]=b;g.strokeStyle=g.fillStyle=C(e>=o?"up":"down");const X=Math.round(x(i))+.5;g.beginPath();g.moveTo(X,y(a));g.lineTo(X,y(l));g.stroke();const t=y(Math.max(o,e));g.fillRect(X-bw/2,t,bw,Math.max(1.5,y(Math.min(o,e))-t))});
  // labels and price tags make room for each other: the one you drag first, then the price now
  const S1=L.filter(l=>l.p>=lo&&l.p<=hi).sort((a,b)=>(b.on||0)-(a.on||0)||(b.k=="now")-(a.k=="now")||(b.k=="tp")-(a.k=="tp")),used=[];
  for(const l of S1){l.y=y(l.p);let Y=Math.max(10,Math.min(h-10,l.y));for(let k=0;k<6&&used.some(u=>Math.abs(u-Y)<19);k++){const u=used.find(u=>Math.abs(u-Y)<19);Y=l.y<u&&u>28||u>h-28?u-19:u+19}used.push(Y);l.at=Y}
  for(const l of [...S1].reverse()){g.strokeStyle=l.c;g.lineWidth=l.on?2.5:l.k=="tp"?2:1;g.setLineDash(l.d);g.beginPath();g.moveTo(0,l.y);g.lineTo(w,l.y);g.stroke();g.setLineDash([]);g.lineWidth=1;g.fillStyle=l.c;g.fillRect(w,l.at-9,R,18);g.fillStyle="#0b0f13";g.textAlign="left";g.font="600 12px system-ui,sans-serif";g.fillText(fmt(l.p),w+6,l.at+4);
   if(l.t){const tw=g.measureText(l.t).width+(l.k=="tp"?22:12);g.fillStyle=l.k=="tp"?l.c:C("bg");g.globalAlpha=l.k=="tp"?1:.86;g.fillRect(4,l.at-9,tw,18);g.globalAlpha=1;g.fillStyle=l.k=="tp"?"#06180f":l.c;g.fillText(l.t,l.k=="tp"?20:10,l.at+4);if(l.k=="tp")for(const q of[-3,0,3])g.fillRect(9,l.at+q-.5,7,1.4)}g.font="12px system-ui,sans-serif"}
- c.lines=S1;c.y2p=Y=>hi-(Y-4)/(h-8)*(hi-lo);c.range=[lo,hi];c.w=w;
+ c.lines=S1;c.at=odds?null:{y:y(at),l:0,r:w,t:4,b:h-4};c.y2p=Y=>hi-(Y-4)/(h-8)*(hi-lo);c.range=[lo,hi];c.w=w;
  let b=last;const o=c.hover;if(o&&!D){const i=Math.max(0,Math.min(v.length-1,Math.floor(o.x/step)-(n-v.length)));b=v[i];if(!grabbed(c,o.y,8)){g.strokeStyle=C("mute");g.beginPath();g.moveTo(Math.round(x(i))+.5,0);g.lineTo(Math.round(x(i))+.5,h);g.moveTo(0,o.y);g.lineTo(w,o.y);g.stroke();if(o.y<h){g.fillStyle=C("mute");g.fillRect(w,o.y-9,R,18);g.fillStyle="#0b0f13";g.textAlign="left";g.fillText(fmt(c.y2p(o.y)),w+6,o.y+4)}}}
  read(`Open ${fmt(b[1])}  High ${fmt(b[2])}  Low ${fmt(b[3])}  Close ${fmt(b[4])}`)}
 // Drag a take profit line. The line stays under the pointer, and past the top of the chart the price keeps rising and the
@@ -267,21 +268,42 @@ function chart(c){const cv=c.cv,g=cv.getContext("2d"),r=cv.getBoundingClientRect
 let drag=null,moving=null;
 function grabbed(c,y,near){const h=c.of()!="COIN"&&mine(c.of());if(!h||!c.lines||sending||moving||h.end<=local.now)return null;const L=c.lines.filter(l=>l.k=="tp"||l.k=="entry"&&!h.tps.length).map(l=>[Math.min(Math.abs(l.y-y),Math.abs(l.at-y)),l]).sort((a,b)=>a[0]-b[0])[0];return L&&L[0]<=near?L[1]:null}
 function dragTo(y){const h=mine(drag.side),bid=h&&h.bid!=null?h.bid:0,up=drag.y0-y,edge=(drag.hi-drag.at)*drag.k,p=Math.round(up<=edge?drag.at+up/drag.k:drag.hi+(up-edge)/Math.min(drag.k,4)),least=Math.floor(bid)+1;drag.low=p<least;drag.p=Math.max(least,Math.min(99,p));chart(drag.c)}
-function endDrag(ok){const d=drag;drag=null;if(!d)return;const h=mine(d.side);d.c.cv.style.cursor="";if(!ok||!h||h.slug!=d.slug||!d.moved||d.p==d.from)return chart(d.c);
+function endDrag(ok){const d=drag;drag=null;if(!d)return;clearInterval(d.tick);const h=mine(d.side);if(d.c)d.c.cv.style.cursor="";if(!ok||!h||h.slug!=d.slug||!d.moved||d.p==d.from)return d.c?chart(d.c):lines();
  moving={slug:d.slug,side:d.side,from:d.from,p:d.p,q:d.q};order("/api/tp",{slug:d.slug,side:d.side,price:d.p,...(d.from==null?{}:{from:d.from})}).finally(()=>{moving=null;draw()})}
-for(const c of[big,small]){const cv=c.cv,at=e=>{const r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
+{const c=big,at=e=>{const r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
  cv.onpointerdown=e=>{if(e.button||!e.isPrimary)return;const o=at(e),l=grabbed(c,o.y,e.pointerType=="mouse"?9:20);if(!l)return;e.preventDefault();const h=mine(c.of()),[lo,hi]=c.range;
   drag={c,side:h.side,slug:h.slug,from:l.k=="tp"?l.p:null,at:l.p,p:Math.round(l.p),q:l.k=="tp"?l.q:h.size,y0:o.y,lo,hi,k:(c.y2p(0)-c.y2p(100))>0?100/(c.y2p(0)-c.y2p(100)):4,moved:false};
   chart(c);cv.setPointerCapture(e.pointerId)};
  cv.onpointermove=e=>{const o=at(e);if(drag&&drag.c==c){if(Math.abs(o.y-drag.y0)>3)drag.moved=true;if(drag.moved)dragTo(o.y);return}c.hover=e.pointerType=="mouse"?o:null;cv.style.cursor=grabbed(c,o.y,8)?"ns-resize":"";chart(c)};
- cv.onpointerup=()=>endDrag(true);cv.onpointercancel=()=>endDrag(false);cv.onpointerleave=()=>{c.hover=null;if(!drag)chart(c)};
+ cv.onpointerup=()=>{if(drag&&drag.c)endDrag(true)};cv.onpointercancel=cv.onlostpointercapture=()=>{if(drag&&drag.c)endDrag(false)};cv.onpointerleave=()=>{c.hover=null;if(!drag)chart(c)};
  cv.addEventListener("touchstart",e=>{const r=cv.getBoundingClientRect();if(grabbed(c,e.touches[0].clientY-r.top,20))e.preventDefault()},{passive:false})} // so the page doesn't scroll while you drag
 addEventListener("keydown",e=>{if(e.key=="Escape"&&drag){e.preventDefault();endDrag(false)}});
 cv.addEventListener("wheel",e=>{e.preventDefault();if(drag)return;big.span=Math.round(Math.max(15,Math.min(300,big.span*(e.deltaY>0?1.12:.89))));chart(big)},{passive:false});
-const charted=()=>{if(!framed())chart(big);if(small.side)chart(small)};addEventListener("resize",charted);
-// The small chart shows while you hold something in the market on show, unless the big one already shows that side.
-function card(){const h=mine("UP")||mine("DOWN"),on=h&&h.end>local.now&&of!=h.side?h.side:null;if(on!=small.side){if(drag&&drag.c==small)drag=null;small.side=on;small.bars=[];$("tcard").hidden=!on;if(on)fetchBars(small)}if(!on)return;
- $("tname").textContent=`Your ${word(on)} trade`;const g=h.bid!=null&&h.entry!=null?(h.bid-h.entry)*h.size/1e4:null;$("tgain").textContent=g==null?"":signed(g);$("tgain").className=g<0?"down":"up";$("thint").textContent=h.tps.length?"Drag the green line to move your take profit.":"Drag up from the blue line to set a take profit."}
+const charted=()=>{if(!framed())chart(big);lines()};addEventListener("resize",charted);
+// ---- your take profit on the coin's chart. That chart is in dollars and a take profit is in cents, so the line's distance from
+// the price now is what matters: the same step for every cent, above it for Up and below it for Down. They meet when it sells.
+// While the pointer is on a line, the sealed chart below ignores the mouse, or it would take a fast drag for itself.
+const hush=()=>{frame.style.pointerEvents=drag&&!drag.c||$("lines").querySelector(":hover")?"none":""};
+function lines(){place();hush()}
+function place(){const box=$("lines"),A=of!="COIN"?null:framed()?seen:big.at,h=A&&(mine("UP")||mine("DOWN")),mark=(up,down)=>{if(drag||room.up==up&&room.down==down)return;room={up,down};framed()?tellFrame():chart(big)};
+ if(!h||h.bid==null||h.end<=local.now){if(drag&&!drag.c&&!(h&&h.bid==null))return endDrag(false);if(!drag)box.replaceChildren();if(of=="COIN"&&!h)mark(0,0);return}
+ const dir=h.side=="UP"?-1:1,tall=A.b-A.t,over=drag&&!drag.c?drag:null,far=Math.max(1,...h.tps.map(t=>t.price-h.bid)),k=over?over.k:Math.min(4,tall*.5/far),need=h.tps.length?Math.ceil((k*far+18)/8)*8:32;mark(dir<0?need:0,dir<0?0:need);
+ const m=over&&over.moved?over:moving&&moving.slug==h.slug&&moving.side==h.side?moving:null,L=h.tps.filter(t=>!m||t.price!=m.from).map(t=>({from:t.price,p:t.price,q:t.size}));if(m)L.push({from:m.from,p:m.p,q:m.q,m});if(!L.length)L.push({from:null,q:h.size});
+ for(const e of[...box.children])if(!L.some(l=>String(l.from)==e.id.slice(3))&&!(over&&over.el==e))e.remove();
+ let was=null;for(const l of L){l.y=l.m==over&&over?over.y0+dir*over.k*(l.p-over.at):(big.at&&!framed()?big.at:A).y+dir*(l.p==null?16:k*Math.max(0,l.p-h.bid));l.y=Math.max(A.t+2,Math.min(A.b-2,l.y))}
+ for(const l of L.sort((a,b)=>a.y-b.y)){let e=$("tp-"+l.from);if(!e){e=el("div",{id:"tp-"+l.from},el("span"));handle(e);box.append(e)}
+  e.className="tpl"+(l.m?" on":l.p==null?" new":"");e.title=l.p==null?"Drag to set a take profit":"Drag to move your take profit";e.style.cssText=`left:${A.l}px;width:${A.r-A.l}px;top:${l.y-12}px`;
+  const s=e.firstChild;s.textContent="☰ "+(l.p==null?`Drag ${dir<0?"up":"down"} to set a take profit`:l.m&&l.m==moving?`Moving to ${l.p}¢…`:`${l.m&&l.m.low?"Can't go lower, take":"Take"} profit ${ct(l.p)}, ${signed(gainAt(h,l.p,l.q))}`);
+  s.style.left=(was&&l.y-was.y<24?was.end+6:4)+"px";was={y:l.y,end:s.offsetLeft+s.offsetWidth}}}
+// Up or down by the pointer's distance. At the edge of the chart the price keeps going, one cent at a time.
+function pull(y){const d=drag,h=mine(d.side);if(!h)return endDrag(false);const A=framed()?seen:big.at;if(A){d.top=A.t+2;d.end=A.b-2}const dir=d.side=="UP"?-1:1,Y=Math.max(d.top,Math.min(d.end,y)),least=Math.floor(h.bid??0)+1,p=Math.round(d.at+dir*(Y-d.y0)/d.k),out=dir<0?y<=d.top:y>=d.end;
+ d.low=p<least;d.p=Math.max(least,Math.min(99,p));clearInterval(d.tick);if(out&&d.p<99)d.tick=setInterval(()=>{if(drag!=d||d.p>=99)return clearInterval(d.tick);d.at++;d.p=Math.min(99,d.p+1);lines()},90);lines()}
+function handle(e){const at=x=>x.clientY-$("lines").getBoundingClientRect().top;
+ e.onpointerenter=e.onpointerleave=hush;
+ e.onpointerdown=x=>{if(x.button||!x.isPrimary||drag||sending||moving)return;const h=mine("UP")||mine("DOWN"),from=e.id=="tp-null"?null:+e.id.slice(3),t=h&&h.tps.find(t=>t.price==from),A=framed()?seen:big.at;if(!A||!h||h.bid==null||h.end<=local.now||from!=null&&!t)return;x.preventDefault();frame.blur();window.focus(); // so Escape reaches this page and not the sealed chart
+  drag={c:null,el:e,side:h.side,slug:h.slug,from,at:from??h.bid,p:from??Math.floor(h.bid)+1,q:t?t.size:h.size,y0:e.offsetTop+12,off:at(x)-e.offsetTop-12,k:Math.min(4,(A.b-A.t)*.5/Math.max(1,...h.tps.map(t=>t.price-h.bid))),start:x.clientY,moved:false,top:A.t+2,end:A.b-2};e.setPointerCapture(x.pointerId)};
+ e.onpointermove=x=>{if(!drag||drag.el!=e)return;if(Math.abs(x.clientY-drag.start)>3)drag.moved=true;if(drag.moved)pull(at(x)-drag.off)};
+ e.onpointerup=()=>{if(drag&&drag.el==e)endDrag(true)};e.onpointercancel=e.onlostpointercapture=()=>{if(drag&&drag.el==e)endDrag(false)}} // the pointer taken away mid-drag changes nothing
 // Did the last markets finish Up or Down?
 function finished(){const F=(S.finished||[]).slice(0,6),k=S.asset+S.minutes+JSON.stringify(F),t=s=>new Date(s*1000).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}).replace(/\s?[AP]M/i,"");if(k==finished.k)return;finished.k=k;$("past").hidden=!F.some(f=>f.won);
  $("past").replaceChildren(el("span",{className:"mute",textContent:"Finished"}),...F.map(f=>el("span",{className:"res",title:f.won?`The ${t(f.start)} market finished ${word(f.won)}`:"Waiting for the result"},el("small",{textContent:t(f.start)}),f.won?el("b",{className:f.won=="UP"?"up":"down",textContent:f.won=="UP"?"▲ Up":"▼ Down"}):el("b",{className:"mute",textContent:"…"}))))}
