@@ -337,7 +337,8 @@ async function liveLine() {
 const deep = {}, poly = { btc: new Map(), eth: new Map(), sol: new Map() }, bars = {}, past = {}, busyFeed = {};
 const barsOf = (coin, tf) => bars[coin + tf] = bars[coin + tf] || new Map();
 const usual = (m, small) => { // the stretch of time the chart shows before any zooming
-  const tf = cfg.tf; if (tf === 60) { const z = m.start + m.win; return [z - span(m) * (small ? (m.win === 900 ? .5 : .65) : 1), z]; }
+  const tf = cfg.tf; if (tf === 60 && m.win === 900) { const z = (Math.floor(now() / 60) + 1) * 60; return [z - 900, z + 60]; } // the past 15 minutes, with a little room on the right
+  if (tf === 60) { const z = m.start + m.win; return [z - span(m) * (small ? .65 : 1), z]; }
   const z = tf < 60 ? (Math.floor(now() / tf) + 3) * tf : Math.max(m.start + m.win, (Math.floor(now() / tf) + 1) * tf); return [(Math.floor(now() / tf) + 1 - Math.round(TF[tf][1] * (small ? .6 : 1))) * tf, z];
 };
 const MOST = 300, most = tf => tf < 60 ? 120 : MOST, zooms = {}; // candles back you can look; the zoom of each candle size: { len, end }, end = null follows the live price
@@ -477,7 +478,7 @@ const began = Date.now() / 1000;
 // Inside KEX-FTP Trader: it says which market to show, and hears the height and the call. Nothing else passes between them.
 const say = (kind, value) => { if (EMBED && say[kind] !== value) { say[kind] = value; parent.postMessage({ kexftp: kind, value }, '*'); } };
 if (EMBED) {
-  addEventListener('message', e => { const d = e.data || {}; if (e.source !== parent) return; if (d.busy) stepAside(); if ('trade' in d) { trade.open = tradeOf(d.trade); soon(); } if (d.marks) adopt(d.marks); if (!Object.hasOwn(COINS, d.coin) || !Object.hasOwn(RULES, d.win) || (d.coin === cfg.coin && d.win === cfg.win)) return; cfg.coin = d.coin; cfg.win = d.win; pick(); });
+  addEventListener('message', e => { const d = e.data || {}; if (e.source !== parent) return; if (d.busy) stepAside(); if ('trade' in d) { trade.open = tradeOf(d.trade); soon(); } if (d.marks) adopt(d.marks); if (!Object.hasOwn(COINS, d.coin) || !Object.hasOwn(RULES, d.win) || (d.coin === cfg.coin && d.win === cfg.win)) return; cfg.coin = d.coin; market(d.win); pick(); });
   new ResizeObserver(() => say('height', Math.ceil(document.querySelector('main').getBoundingClientRect().height))).observe(document.querySelector('main')); say('ready', 1);
 }
 
@@ -605,7 +606,7 @@ function draw(m) {
   sv(clip, 'rect', { x: X(m.start), y: 6, width: Math.max(3, X(m.start + m.win) - X(m.start)), height: base - 6, rx: Math.min(10, (X(m.start + m.win) - X(m.start)) / 2), fill: 'var(--win)' });
   const raw = (hi - lo) / 4, mag = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].map(k => k * mag).find(k => k >= raw), tag = on(1) ? far ? edge : Y(m.line) : -99, price = coinbase(m.coin), nowAt = price >= lo && price <= hi && now() < z + tf ? Y(price) : null, nowY = nowAt == null ? -99 : Math.abs(nowAt - tag) < 25 ? Math.max(19, Math.min(H - bot - 13, tag + (nowAt < tag && tag > 44 || tag > H - bot - 38 ? -25 : 25))) : nowAt, levels = levelsOf(m, lo, hi, Y, tag, nowY), dpg = Math.max(dp, step < 1 ? Math.ceil(-Math.log10(step)) : 0);
   for (let v = Math.ceil(lo / step) * step; v < hi; v += step) { const y = Y(v); sv(clip, 'line', { x1: 0, x2: W - R, y1: y, y2: y, stroke: 'var(--rule)' }); if (Math.abs(y - tag) > 20 && Math.abs(y - nowY) > 20 && levels.tags.every(t => Math.abs(y - t.y) > 20)) sv(g, 'text', { x: W - R + 10, y: y + 4.5 }, v.toLocaleString('en-US', { minimumFractionDigits: dpg, maximumFractionDigits: dpg })); }
-  const need = len / ((W - R) / 74), every = [5, 10, 15, 30, 60, 120, 300, 900, 1800, 3600, 7200, 14400, 21600, 43200, 86400, 172800, 604800, 1209600, 2592000].find(k => k >= need && (tf < 60 || k >= 60)) || 2592000, off = new Date(a * 1000).getTimezoneOffset() * 60, stamp = s => tf === 86400 || every >= 86400 || (len > 90000 && new Date(s * 1000).getHours() === 0) ? new Date((tf === 86400 ? s + off : s) * 1000).toLocaleDateString([], { month: 'short', day: 'numeric' }) : clock(s, every < 60).replace(/\s?[AP]M/i, '');
+  const need = len / ((W - R) / 74), every = [5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 14400, 21600, 43200, 86400, 172800, 604800, 1209600, 2592000].find(k => k >= need && (tf < 60 || k >= 60)) || 2592000, off = new Date(a * 1000).getTimezoneOffset() * 60, stamp = s => tf === 86400 || every >= 86400 || (len > 90000 && new Date(s * 1000).getHours() === 0) ? new Date((tf === 86400 ? s + off : s) * 1000).toLocaleDateString([], { month: 'short', day: 'numeric' }) : clock(s, every < 60).replace(/\s?[AP]M/i, '');
   const shift = tf === 86400 ? 0 : off; for (let s = Math.ceil((a - shift) / every) * every + shift; s <= z; s += every) { const x = X(s); if (x > 24 && x < W - R + 1 && (s === z || X(z) - x > 30 || tf !== 60)) sv(g, 'text', { x: Math.min(x, W - R - (s === z ? 0 : 18)), y: H - 6, 'text-anchor': s === z ? 'end' : 'middle' }, stamp(s)); }
   sv(g, 'text', { x: W - R + 10, y: base - tall + 10 }, 'Volume'); sv(g, 'text', { x: W - R + 10, y: base - tall + 27, style: 'font-size:12px' }, vol((B.find(b => b[0] === Math.max(...B.map(q => q[0]))) || [0, [0, 0, 0, 0, 0]])[1][4] || 0));
   for (const [s, [o, h, l, c, v]] of B) { const k = Math.max(1, (v || 0) / most * tall); sv(clip, 'rect', { x: X(s + tf / 2) - w / 2, y: base - k, width: w, height: k, rx: Math.min(2, w / 3, k / 2), fill: c >= o ? 'var(--up)' : 'var(--down)', opacity: .5 }); }
@@ -796,9 +797,12 @@ function ui() {
   for (const b of $('coins').children) b.setAttribute('aria-pressed', b.dataset.c === cfg.coin); for (const b of $('wins').children) b.setAttribute('aria-pressed', +b.dataset.w === cfg.win);
   $('snd').setAttribute('aria-pressed', cfg.sound); for (const e of document.querySelectorAll('.callonly')) e.hidden = !COINS[cfg.coin].calls; for (const e of document.querySelectorAll('.record')) e.hidden = !SHOW_RECORD || !COINS[cfg.coin].calls; $('hrs').value = cfg.hrs; $('fee').value = cfg.fee; $('ck').textContent = `Coinbase ${cfg.coin.toUpperCase()}/USD, ${TF[cfg.tf][0]}`; $('pk').textContent = cfg.tf <= 60 ? 'Polymarket price, a 60 second average' : 'Polymarket price'; for (const b of $('tfs').children) b.setAttribute('aria-pressed', +b.dataset.t === cfg.tf); save('cfg', cfg);
 }
+const market = win => { // 15 minutes opens on 1 minute candles of the past 15 minutes; 5 minutes goes back to the candles it had
+  if (win === cfg.win) return; if (win === 900) { cfg.tf5 = cfg.tf; cfg.tf = 60; } else if (TF[cfg.tf5]) cfg.tf = cfg.tf5; cfg.win = win; delete zooms[60]; $('zr').hidden = !zooms[cfg.tf];
+};
 const pick = () => { all = false; tool = sel = edit = undo = ghost = null; ui(); redraw(); paint(); record(); showChat(); liveChat(); if (T) { tell(''); usemarket(); } };
 $('coins').addEventListener('click', e => { const c = e.target.dataset.c; if (c && c !== cfg.coin) { cfg.coin = c; pick(); } });
-$('wins').addEventListener('click', e => { const w = +e.target.dataset.w; if (w && w !== cfg.win) { cfg.win = w; pick(); } });
+$('wins').addEventListener('click', e => { const w = +e.target.dataset.w; if (w && w !== cfg.win) { market(w); pick(); } });
 $('tfs').addEventListener('click', e => { const t = +e.target.dataset.t; if (t && t !== cfg.tf) { cfg.tf = t; ui(); $('zr').hidden = !zooms[t]; paint(); liveBars(); livePast(); liveDeep(); } });
 $('snd').addEventListener('click', () => { cfg.sound = !cfg.sound; ui(); if (cfg.sound) beep(1); });
 $('hrs').addEventListener('change', e => { cfg.hrs = +e.target.value; all = false; ui(); record(); });
