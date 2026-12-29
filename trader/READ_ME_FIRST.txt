@@ -30,6 +30,14 @@ GOOD TO KNOW
 - The chart and the calls are the KEX-FTP website's. The app tells that chart only when you bought, which side
   and at what price, and how much space the green line needs. It can't see the rest of your account or your
   key, and it can't move your take profit: the app draws the line on top and sends the change itself.
+- Move the charts like a trading chart. Drag to go back in time, turn the wheel or pinch to zoom, and drag the
+  prices or the times to stretch that scale. Double-click a scale, or press Reset, to go back to normal.
+- Chart settings changes the candle spacing and width, the height of the volume, the blue line and the grid.
+  The app remembers your choices and uses the same candle size on Up odds and Down odds.
+- If you move the Bitcoin chart so far that the price now is out of sight, the green line is hidden too. Your
+  take profit is still there. Press Reset to see it again.
+- Polymarket chat shows what people write on polymarket.com about the market on show. It is read-only here, and
+  it comes from strangers, so don't take it as advice.
 - The Candles button above the chart turns the candles off, so only the Polymarket line and the volume are left.
   The app remembers your choice.
 - Support and Resistance above the chart draw lines and zones: click for a line, drag for a zone. The app and

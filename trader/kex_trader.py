@@ -54,11 +54,11 @@ SITE = os.environ.get("UST_SITE", "https://jacob-dean-design.github.io")     # t
 SITE_PATHS = {"/api/buy", "/api/sell", "/api/tp", "/api/cancel", "/api/pick", "/api/settings", "/api/marks"}
 SITE_SETTINGS = {"tp_on", "tp", "tp_unit", "tp_usd"}
 # The chart comes from the website, or from the copy next to this file. The browser keeps it sealed off (sandbox),
-# and lets it read public prices only.
+# and lets it read public prices and Polymarket's public chat only.
 CHART = next((f for f in (HERE / "chart.html", HERE.parent / "index.html") if f.exists()), None)
 CHART_RULES = ("default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; "
                "script-src 'unsafe-inline'; connect-src https://gateway.polymarket.us https://api.exchange.coinbase.com "
-               "wss://ws-feed.exchange.coinbase.com https://data-api.binance.vision; frame-ancestors 'self'; sandbox allow-scripts")
+               "wss://ws-feed.exchange.coinbase.com https://data-api.binance.vision https://gamma-api.polymarket.com; frame-ancestors 'self'; sandbox allow-scripts")
 PAGE_RULES = ("default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; "
               "frame-src 'self' %s; frame-ancestors 'none'" % SITE)
 FRESH = 1.6             # seconds an account answer may be used for a sell without asking again

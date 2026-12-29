@@ -14,7 +14,9 @@ GitHub Pages publishes it from the `main` branch, `/ (root)` folder. To turn tha
 
 All public, with no key: Polymarket US (blue line, target, costs, results), Coinbase (candles and live trades) and Binance (the one second prices the call rules use).
 
-The chat is the public comments on Polymarket's international site for the same markets, asked for every 30 seconds. It is shown as plain text. Adverts, web addresses and messages reported on Polymarket are left out (`advert` in `index.html`).
+The chart moves like a trading chart: drag, wheel or pinch, drag a scale to stretch it, double-click to go back. How it looks is under Settings (`NORMAL` and `LIMIT` in `index.html`) and is kept in the browser.
+
+The chat is the public comments on Polymarket's international site for the same markets, asked for every 30 seconds. It is shown as plain text. Adverts, web addresses and messages reported on Polymarket are left out (`advert` in `index.html`). KEX-FTP Trader shows the same messages, passed on by its sealed copy of this page.
 
 Polymarket US allows 25 requests a second from one internet connection. This page sends it about 2 a second, fewer in a hidden tab, none while a trade goes out, and rests when the limit was reached.
 
