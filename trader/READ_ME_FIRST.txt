@@ -18,7 +18,8 @@ GOOD TO KNOW
 - The amount you type stays until you change it. Practice and real money each keep their own.
 - Your take profit is the green line on the big chart. Drag it to move the take profit. The real order changes
   once, when you let go. Press Escape before letting go to leave it as it was. With no take profit set, drag
-  the small tag beside the price instead.
+  the dashed green line beside the price instead. There is no line until you buy, and it goes away once the
+  trade is sold or the market ends.
 - The Bitcoin chart is in dollars and a take profit is in cents, so read the line by its tag, not by the dollar
   scale. The further it is from the price now, the more cents are left to go. It is above the price for Up and
   below it for Down, and they meet when the take profit sells.
@@ -34,10 +35,8 @@ GOOD TO KNOW
   prices or the times to stretch that scale. Double-click a scale, or press Reset, to go back to normal.
 - Chart settings changes the candle spacing and width, the height of the volume, the blue line and the grid.
   The app remembers your choices and uses the same candle size on Up odds and Down odds.
-- If you move the Bitcoin chart so far that the price now is out of sight, the green line is hidden too. Your
-  take profit is still there. Press Reset to see it again.
-- Polymarket chat shows what people write on polymarket.com about the market on show. It is read-only here, and
-  it comes from strangers, so don't take it as advice.
+- If you move a chart so far that the price now is out of sight, the green line waits at the edge, and you can
+  still drag it. Press Reset to see both in place again.
 - The Candles button above the chart turns the candles off, so only the Polymarket line and the volume are left.
   The app remembers your choice.
 - Support and Resistance above the chart draw lines and zones: click for a line, drag for a zone. The app and
