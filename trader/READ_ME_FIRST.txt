@@ -12,6 +12,8 @@ Sends trades to your own Polymarket US account from this computer. You need Pyth
 6. For real money, press Practice at the top of this page. It turns off when you close the app.
 
 GOOD TO KNOW
+- The app trades one market: Bitcoin, 5 minutes. A trade you made in another market with an older version stays
+  under Positions until it ends, and you can still sell it there.
 - One click on Buy Up or Buy Down sends the order at once. There is no second question.
 - Sell Up and Sell Down sell everything you hold on that side of the market on show, at once.
   A waiting take profit is taken off first, so nothing is sold twice.
@@ -30,7 +32,7 @@ GOOD TO KNOW
 - On the Bitcoin chart, "Bought Up" or "Bought Down" marks Bitcoin's price when you bought.
 - The Finished row shows whether the last markets ended Up or Down. A result takes about a minute to come in.
 - The chart and the calls are the KEX-FTP website's. The app tells that chart only when you bought, which side
-  and at what price, and how much space the green line needs. It can't see the rest of your account or your
+  and at what price, and where the green line is. It can't see the rest of your account or your
   key, and it can't move your take profit: the app draws the line on top and sends the change itself.
 - Move the charts like a trading chart. Drag to go back in time, turn the wheel or pinch to zoom, and drag the
   prices or the times to stretch that scale. Double-click a scale, or press Reset, to go back to normal.

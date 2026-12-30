@@ -48,8 +48,8 @@ PACKAGE = "polymarket-us==2.4.1"
 # is left out, so real fees can be lower than shown.
 FEE = 0.0695
 
-ASSETS = ("BTC", "ETH", "SOL", "XRP")
-WINDOWS = (5, 15)
+ASSETS, WINDOWS = ("BTC",), (5,)          # the only market this app trades: Bitcoin, 5 minutes
+ONLY, NAME = "KEX-FTP Trader only trades the Bitcoin 5 minute market", "cpc-btc-updown-5m-"
 SITE = os.environ.get("UST_SITE", "https://jacob-dean-design.github.io")     # the only website that may send trades
 SITE_PATHS = {"/api/buy", "/api/sell", "/api/tp", "/api/cancel", "/api/pick", "/api/settings", "/api/marks"}
 SITE_SETTINGS = {"tp_on", "tp", "tp_unit", "tp_usd"}
@@ -59,7 +59,7 @@ CHART = next((f for f in (HERE / "chart.html", HERE.parent / "index.html") if f.
 CHART_RULES = ("default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; "
                "script-src 'unsafe-inline'; connect-src https://gateway.polymarket.us https://api.exchange.coinbase.com "
                "wss://ws-feed.exchange.coinbase.com https://data-api.binance.vision; frame-ancestors 'self'; sandbox allow-scripts")
-PAGE_RULES = ("default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; "
+PAGE_RULES = ("default-src 'none'; style-src 'unsafe-inline'; font-src data:; script-src 'unsafe-inline'; connect-src 'self'; "
               "frame-src 'self' %s; frame-ancestors 'none'" % SITE)
 FRESH = 1.6             # seconds an account answer may be used for a sell without asking again
 LISTENING = 4.5         # the same, while Polymarket US is telling us about every change
@@ -1333,6 +1333,8 @@ class Trader:
         slug, side = d.get("slug"), d.get("side")
         if side not in ("UP", "DOWN"):
             raise Refused("Choose Up or Down.")
+        if not str(slug).startswith(NAME):
+            raise Refused(ONLY + ", so nothing was sent.")
         if not m or slug != m["slug"]:
             raise Refused("A new market just started, so nothing was sent. Check the price and click again.")
         total = round(float(d.get("total") or 0), 2)
@@ -1716,11 +1718,9 @@ class Trader:
         return {}
 
     def pick(self, d):
+        """There is one market now. The website and pages from before that may still ask."""
         if d.get("asset") not in ASSETS or d.get("minutes") not in WINDOWS:
-            raise Refused("Unknown market.")
-        self.asset, self.minutes = d["asset"], d["minutes"]
-        self.market = self.next = None
-        self.touch()
+            raise Refused(ONLY + ".")
         return {}
 
     def from_site(self, path, d):

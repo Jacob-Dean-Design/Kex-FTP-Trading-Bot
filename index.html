@@ -4,149 +4,171 @@
 <meta charset="utf-8">
 <title>KEX-FTP signals</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Live Up or Down signals for Bitcoin 5 and 15 minute markets, on Coinbase candles with Polymarket's own price and target.">
+<meta name="description" content="Live Up or Down signals for Bitcoin 5 minute markets, on Coinbase candles with Polymarket's own price and target.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f5f5f3,#0f0f10);--card:light-dark(#fff,#19191b);--ink:light-dark(#151516,#f5f5f4);--mute:light-dark(#6a6a6e,#a0a0a6);--rule:light-dark(#ebebe8,#2b2b2e);--up:light-dark(#0f9d7a,#22b592);--upt:light-dark(#08745a,#3fd0ab);--down:light-dark(#e8425a,#f0566e);--downt:light-dark(#c2233c,#ff8193);--poly:light-dark(#2f6bff,#6a97ff);--win:light-dark(#2f6bff0f,#6a97ff17)}
+:root{color-scheme:light dark;--bg:light-dark(#f2f3f5,#1b1e24);--card:light-dark(#fff,#0f1115);--ink:light-dark(#14161a,#f3f4f6);--mute:light-dark(#626873,#9aa1ad);--rule:light-dark(#e4e6ea,#262a32);--up:light-dark(#0f9d7a,#22b592);--upt:light-dark(#08745a,#3fd0ab);--down:light-dark(#e8425a,#f0566e);--downt:light-dark(#c2233c,#ff8193);--poly:light-dark(#2f6bff,#6a97ff);--win:light-dark(#2f6bff0f,#6a97ff14);--side:clamp(350px,25vw,560px);--foot:38px}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Geist,Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip;-webkit-font-smoothing:antialiased}
+body{margin:0;background:var(--card);color:var(--ink);font:16px/1.5 Geist,Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip;-webkit-font-smoothing:antialiased}
 h1,h2,h3,p{margin:0;font-weight:600}
 p{font-weight:400}
-.page{max-width:3600px;margin:auto;padding:clamp(12px,1.6vw,20px) clamp(10px,2vw,32px) 56px;align-items:start;display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
-header{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
-h1{font-size:19px;letter-spacing:-.02em;margin-inline-end:auto}
-h2{font-size:21px;letter-spacing:-.02em}
+/* On a phone everything is one column. From 1000px the page is exactly one screen: numbers on top, the chart on the left, the call, prices and chat on the right. */
+.page{display:grid;grid-template-columns:minmax(0,1fr)}
+.page>*,#side>*{border-bottom:1px solid var(--rule)}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:12px 28px;padding:12px 16px}
+h1{font-size:18px;letter-spacing:-.02em;display:flex;align-items:center;gap:10px;margin-inline-end:auto;white-space:nowrap}
+h2{font-size:17px;letter-spacing:-.01em}
 h3{font-size:16px}
 button,input,select{font:inherit;color:inherit}
-.seg{display:flex;background:var(--card);border-radius:14px;padding:4px}
-.seg button{border:0;background:none;min-height:38px;padding:0 15px;border-radius:10px;font-weight:500;color:var(--mute);cursor:pointer;transition:background .15s}
-.seg button[aria-pressed=true]{background:var(--ink);color:var(--card)}
-#snd{border:0;background:var(--card);border-radius:14px;width:46px;height:46px;display:grid;place-items:center;cursor:pointer;color:var(--mute)}
+.seg{display:flex;gap:2px}
+.seg button{border:0;background:none;min-height:38px;padding:0 12px;border-radius:8px;font-weight:500;color:var(--mute);cursor:pointer;transition:background .15s,color .15s}
+.seg button:hover:not(:disabled){color:var(--ink)}
+.seg button[aria-pressed=true]{background:var(--bg);color:var(--ink)}
+#snd{border:0;background:none;border-radius:8px;width:44px;height:44px;display:grid;place-items:center;cursor:pointer;color:var(--mute)}#snd:hover{background:var(--bg)}
 #snd[aria-pressed=true]{color:var(--ink)}#snd[aria-pressed=true] .off,#snd[aria-pressed=false] .on{display:none}
 :focus-visible{outline:3px solid var(--poly);outline-offset:2px}
-.card{background:var(--card);border-radius:22px;padding:clamp(16px,2.6vw,28px);container-type:inline-size}
+.card{background:var(--card);padding:18px 16px;container-type:inline-size}
 .mute{color:var(--mute);font-size:14px}
-#call{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 24px;align-items:end;transition:background .3s}
-#say{font-size:clamp(28px,10cqi,60px);font-weight:600;letter-spacing:-.045em;line-height:1.05}
-#left{font-size:clamp(28px,10cqi,60px);font-weight:500;letter-spacing:-.045em;line-height:1.05;text-align:right}
-#why{max-width:60ch}
-#prog{grid-column:1/-1;height:6px;border-radius:9px;overflow:hidden;margin-top:14px;background:var(--rule)}#prog i{display:block;height:100%;border-radius:9px;background:var(--ink);transition:width .5s linear}
+.top{order:1;flex:1 0 100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 16px;align-items:end}
+.top .mute{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top b{display:block;font-size:clamp(17px,4.6vw,24px);font-weight:600;letter-spacing:-.03em;line-height:1.2;white-space:nowrap}
+.u{color:var(--upt)}.d{color:var(--downt)}
+#state{align-self:center;font-size:14px;color:var(--mute);display:flex;align-items:center;gap:7px}#state::before{content:"";flex:none;width:8px;height:8px;border-radius:9px;background:var(--up)}
+#state.bad{color:var(--downt)}#state.bad::before{background:var(--down)}#state.wait::before{background:var(--mute)}
+/* the call and the clock */
+#side,#view{display:contents}#side>*{order:3}#call{order:1!important;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 20px;align-items:end;transition:background .3s}
+#say,#left{font-size:clamp(30px,10.5cqi,52px);font-weight:600;letter-spacing:-.045em;line-height:1.08}#left{font-weight:500;text-align:right}
+#why{min-height:2lh}@container(min-width:500px){#why{min-height:1lh}} /* always the same height, so the Buy buttons never move */
+/* one block for each minute, because calls are checked at the minute marks */
+#prog{grid-column:1/-1;height:8px;margin-top:12px;background:var(--rule);-webkit-mask:linear-gradient(90deg,#000 calc(100% - 4px),#0000 0) 0/calc((100% + 4px)/var(--n,5));mask:linear-gradient(90deg,#000 calc(100% - 4px),#0000 0) 0/calc((100% + 4px)/var(--n,5))}#prog i{display:block;height:100%;background:var(--ink);transition:width .5s linear}
 #call.up{background:#08745a;color:#fff}#call.down{background:#c2233c;color:#fff}
 #call.up .mute,#call.down .mute{color:#ffffffe0}#call.up #prog,#call.down #prog{background:#ffffff38}#call.up #prog i,#call.down #prog i{background:#fff}
-.top{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:10px 20px}
-.line{display:flex;flex-wrap:wrap;gap:10px 8px;align-items:center;justify-content:space-between;margin-top:16px}
-.top b{display:block;font-size:clamp(20px,3.2cqi,28px);font-weight:600;letter-spacing:-.03em;line-height:1.2}
-.u{color:var(--upt)}.d{color:var(--downt)}
+/* the chart */
+#view{order:2;display:flex;flex-direction:column;padding:0;container-type:normal}
+.line{position:relative;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;padding:6px 8px}.line #tools{margin-inline-start:auto}
 #zi,#zo{font-size:20px;line-height:1;color:var(--ink)}
-#zr:disabled,#dc:disabled{opacity:.4;cursor:default}#so[aria-expanded=true]{background:var(--ink);color:var(--card)}.say{display:flex;gap:6px 16px;align-items:baseline;justify-content:space-between;margin-top:10px}
-#state{flex:none;font-size:14px;color:var(--mute);display:flex;align-items:center;gap:7px}#state::before{content:"";width:8px;height:8px;border-radius:9px;background:var(--up)}
-#state.bad{color:var(--downt)}#state.bad::before{background:var(--down)}#state.wait::before{background:var(--mute)}
-#chart{display:block;width:100%;height:clamp(280px,min(48vw,75dvh),480px);margin-top:14px;touch-action:pan-y;cursor:crosshair;user-select:none;-webkit-user-select:none}
+#zr:disabled,#dc:disabled{opacity:.4;cursor:default}#so[aria-expanded=true]{background:var(--bg);color:var(--ink)}
+.tf button{min-width:42px;padding:0 10px;font-size:14px}
+#chart{display:block;width:calc(100% - 6px);height:clamp(300px,52dvh,480px);touch-action:pan-y;cursor:crosshair;user-select:none;-webkit-user-select:none}
 #chart.draw{touch-action:none}#chart text{fill:var(--mute);font:500 13px Geist,Inter,system-ui,sans-serif}
-.tf{background:var(--bg);padding:3px;border-radius:12px}.tf button{min-height:36px;min-width:46px;padding:0 10px;font-size:14px;border-radius:9px}
 #chart text.o{paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round}
-#skin{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px 24px;margin-top:12px;padding:14px 16px;border-radius:14px;background:var(--bg);font-size:14px}#skin>label{display:grid;grid-template-columns:1fr auto;gap:2px 8px}#skin output{color:var(--mute)}#skin [type=range]{grid-column:1/-1;width:100%;height:30px;margin:0;accent-color:var(--ink);cursor:pointer}
+#skin{position:absolute;z-index:5;top:calc(100% + 1px);right:12px;width:min(520px,calc(100% - 24px));display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px 24px;padding:16px;border-radius:12px;background:var(--card);border:1px solid var(--rule);box-shadow:0 16px 40px #0004;font-size:14px}#skin>label{display:grid;grid-template-columns:1fr auto;gap:2px 8px}#skin output{color:var(--mute)}#skin [type=range]{grid-column:1/-1;width:100%;height:30px;margin:0;accent-color:var(--ink);cursor:pointer}
 #skin .sw{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px 22px;align-items:center}#skin .sw label{display:flex;gap:8px;align-items:center;min-height:36px;cursor:pointer}#skin [type=checkbox]{width:18px;height:18px;margin:0;accent-color:var(--ink)}#sr{margin-inline-start:auto}
-.key{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:10px;font-size:14px;color:var(--mute)}
-.key span{display:flex;align-items:center;gap:7px}.key svg{flex:none}
-.quiet,.solid{border:0;background:var(--bg);border-radius:12px;min-height:44px;padding:0 16px;font-weight:500;cursor:pointer}.solid{background:var(--ink);color:var(--card)}
-.acct{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline}.acct b{font-weight:600;font-size:19px;letter-spacing:-.02em}.acct.real b::before{content:"";display:inline-block;width:9px;height:9px;border-radius:9px;background:var(--down);margin-right:8px;vertical-align:2px}
-.buys{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:18px}
-.buy,.fairbox{border:0;border-radius:16px;padding:14px clamp(12px,3.5cqi,18px);text-align:left;display:flex;background:var(--bg)}.buy{flex-direction:column;min-height:112px}.fairbox{grid-column:1/-1;justify-content:space-between;align-items:center}
-.buy b,.fairbox b{font-size:clamp(26px,8cqi,40px);font-weight:600;letter-spacing:-.035em;line-height:1.15}.fairbox b{font-size:24px}.buy span{font-weight:500}.buy small{font-size:14px;min-height:21px}
-@container(min-width:620px){.buys{grid-template-columns:1fr 1fr .8fr}.fairbox{grid-column:auto;flex-direction:column;align-items:flex-start;justify-content:flex-start}.fairbox b{font-size:40px}}
-.side{display:grid;grid-template-rows:1fr auto;gap:8px;min-width:0}.out{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;width:100%;height:auto;min-height:60px;padding:8px clamp(12px,3.5cqi,18px);border:0;border-radius:14px;background:var(--bg);text-align:left;line-height:1.35;cursor:pointer}.out b{font-weight:600}.out span{font-size:14px;white-space:nowrap}.out[hidden]{display:none}.out:disabled{color:var(--mute);cursor:default}.out:not(:disabled):active{transform:scale(.985)}.out:not(:disabled){background:var(--ink);color:var(--card)}
+.key{display:flex;flex-wrap:wrap;gap:2px 20px;padding:8px 16px;font-size:13px;color:var(--mute);border-top:1px solid var(--rule)}
+.key span{display:flex;align-items:center;gap:7px}.key svg{flex:none}#gapt{margin-inline-start:auto;font-size:13px}
+/* prices and trading */
+.quiet,.solid{border:0;background:var(--bg);border-radius:10px;min-height:44px;padding:0 14px;font-weight:500;cursor:pointer}.solid{background:var(--ink);color:var(--card)}
+.acct{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline}.acct b{font-weight:600;font-size:17px;letter-spacing:-.01em}.acct.real b::before{content:"";display:inline-block;width:9px;height:9px;border-radius:9px;background:var(--down);margin-right:8px;vertical-align:2px}
+.buys{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.buy{border:0;border-radius:12px;padding:12px 14px;text-align:left;display:flex;flex-direction:column;background:var(--bg)}
+.buy b{font-size:clamp(28px,9.5cqi,44px);font-weight:600;letter-spacing:-.04em;line-height:1.12}.buy span{font-weight:500}.bu>span,.bu>b{color:var(--upt)}.bd>span,.bd>b{color:var(--downt)}.buy small{font-size:14px}.buy small:empty{display:none}.buy.go small:empty{display:block;min-height:21px}
+/* how the market splits, with our own estimate as the upright mark */
+.fairbox{display:flex;justify-content:space-between;align-items:center;gap:6px 12px;flex-wrap:wrap;margin-top:14px}.fairbox b{font-weight:600}.fairbox .mute::before{content:"";display:inline-block;width:4px;height:14px;border-radius:2px;background:var(--ink);margin-right:9px;vertical-align:-2px}
+#odds{position:relative;flex:1 0 100%;height:8px;border-radius:9px;background:linear-gradient(90deg,var(--up) calc(var(--p,50%) - 2px),var(--card) 0 calc(var(--p,50%) + 2px),var(--down) 0)}#odds i{position:absolute;top:-4px;bottom:-4px;left:var(--f,50%);width:4px;margin-left:-2px;border-radius:2px;background:var(--ink);box-shadow:0 0 0 2px var(--card);transition:left .4s}
+.side{display:grid;grid-template-rows:1fr auto;gap:8px;min-width:0}.out{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;width:100%;height:auto;min-height:56px;padding:8px 14px;border:0;border-radius:12px;background:var(--bg);text-align:left;line-height:1.35;cursor:pointer}.out b{font-weight:600}.out span{font-size:14px;white-space:nowrap}.out[hidden]{display:none}.out:disabled{color:var(--mute);cursor:default}.out:not(:disabled):active{transform:scale(.985)}.out:not(:disabled){background:var(--ink);color:var(--card)}
 .buy:disabled{color:var(--ink)}.buy:disabled small{color:var(--mute)}
-.buy.go{cursor:pointer;color:#fff}.buy.go.bu{background:#08745a}.buy.go.bd{background:#c2233c}.buy.go:hover{filter:brightness(1.1)}.buy.go:active{transform:scale(.985)}.buy.go:disabled{opacity:.45;color:#fff;cursor:default}.buy.go:disabled small{color:#fff}
-.chips{display:flex;gap:6px}.chips button{border:0;background:var(--bg);border-radius:12px;min-height:44px;padding:0 14px;font-weight:500;cursor:pointer}
-#amt{width:70px}@container(max-width:480px){.chips button{padding:0 9px}#amt{width:42px}.ctl{gap:6px}.ctl label,.ctl #aclr{padding:0 10px}}
-.tp{display:flex;flex-wrap:wrap;align-items:center;gap:2px 26px;margin-top:14px;color:var(--mute)}.tp p{flex:1 0 100%;margin:0}.unit{background:var(--bg);padding:3px;border-radius:12px}.unit button{min-height:36px;min-width:40px;padding:0 10px;font-size:15px;border-radius:9px}.tp>span{flex-wrap:wrap;display:flex;align-items:center;gap:10px}.tp label{display:flex;align-items:center;gap:7px;min-height:44px}.tp input[type=checkbox]{width:20px;height:20px;accent-color:var(--ink)}.tp input[type=number],.ex input{width:58px;border:0;border-radius:10px;background:var(--bg);color:var(--ink);min-height:44px;padding:0 8px;font-size:16px}
+.buy.go{cursor:pointer;color:#fff}.buy.go>*{color:inherit}.buy.go.bu{background:#08745a}.buy.go.bd{background:#c2233c}.buy.go:hover{filter:brightness(1.1)}.buy.go:active{transform:scale(.985)}.buy.go:disabled{opacity:.45;color:#fff;cursor:default}.buy.go:disabled small{color:#fff}
+.chips{display:flex;gap:6px}.chips button{border:0;background:var(--bg);border-radius:10px;min-height:44px;padding:0 12px;font-weight:500;cursor:pointer}
+#amt{width:70px}@container(max-width:480px){.chips{gap:4px}.chips button{padding:0 7px}#amt{width:42px}.ctl{gap:4px}.ctl label,.ctl #aclr{padding:0 8px}.buy small{font-size:13px}}
+.tp{display:flex;flex-wrap:wrap;align-items:center;gap:2px 26px;margin-top:14px;color:var(--mute)}.tp p{flex:1 0 100%;margin:0}.unit button{min-height:36px;min-width:40px;padding:0 10px;font-size:15px}.tp>span{flex-wrap:wrap;display:flex;align-items:center;gap:10px}.tp label{display:flex;align-items:center;gap:7px;min-height:44px}.tp input[type=checkbox]{width:20px;height:20px;accent-color:var(--ink)}.tp input[type=number],.ex input{width:58px;border:0;border-radius:10px;background:var(--bg);color:var(--ink);min-height:44px;padding:0 8px;font-size:16px}
 #tmsg:not(:empty){margin-top:12px}#tmsg.good{color:var(--upt)}#tmsg.err{color:var(--downt)}
 #setup ol{margin:14px 0;padding-left:22px;max-width:70ch}#setup li{padding:3px 0}#setup a{color:var(--poly);font-weight:500}#setup b{font-weight:600}
 #pos button{border:0;background:var(--bg);border-radius:10px;min-height:44px;padding:0 14px;font-weight:500;cursor:pointer}#pos button:disabled{opacity:.5;cursor:default}#pos button.do{background:var(--ink);color:var(--card)}
 .pos{border-top:1px solid var(--rule);margin-top:16px;padding-top:14px;display:grid;gap:10px}.row{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center}.row>b{font-weight:600}.row>button{margin-inline-start:auto}
 .exits{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:8px 24px}.ex{display:flex;flex-wrap:wrap;align-items:center;gap:8px;color:var(--mute)}.ex label{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:1 0 auto;white-space:nowrap}.ex span{display:flex;align-items:center;gap:4px}.ex input{flex:none}.ex button{margin-inline-start:auto}#pos .ex button{padding:0 12px}
 [hidden]{display:none!important}
-.head{display:flex;flex-wrap:wrap;gap:14px 24px;justify-content:space-between;align-items:center}
+.head{display:flex;flex-wrap:wrap;gap:8px 20px;justify-content:space-between;align-items:center}
 .ctl{display:flex;flex-wrap:wrap;gap:8px}
-.ctl select,.ctl label{background:var(--bg);border:0;border-radius:12px;min-height:44px;padding:0 12px;font-size:16px}
+.ctl select,.ctl label{background:var(--bg);border:0;border-radius:10px;min-height:44px;padding:0 12px;font-size:16px}
 .ctl label{display:flex;align-items:center;gap:4px;color:var(--mute)}.ctl input{width:58px;border:0;background:none;font-size:16px;color:var(--ink);min-height:44px}
 .ctl option{background:var(--card)}
 #sum{margin:20px 0 4px}
-.duo{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:20px}.duo>div{display:flex;flex-direction:column;justify-content:space-between}.duo b{font-size:clamp(24px,4vw,38px);font-weight:600;letter-spacing:-.035em;line-height:1.2}
+.duo{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:20px}.duo>div{display:flex;flex-direction:column;justify-content:space-between}.duo b{font-size:clamp(24px,8cqi,38px);font-weight:600;letter-spacing:-.035em;line-height:1.2}
 .bar{position:relative;height:10px;border-radius:9px;background:var(--rule);margin:18px 0 8px}
 .bar i{position:absolute;inset:0 auto 0 0;background:var(--ink);border-radius:9px}
 .bar em{position:absolute;top:-5px;bottom:-5px;width:4px;border-radius:4px;background:var(--poly);outline:2px solid var(--card)}
 table{border-collapse:collapse;width:100%;margin-top:14px}
 td{padding:11px 0;border-top:1px solid var(--rule);text-align:right}td:first-child,td:nth-child(2){text-align:left}td:first-child{color:var(--mute)}
-#more{border:0;background:var(--bg);border-radius:12px;min-height:44px;padding:0 18px;font-weight:500;margin-top:12px;cursor:pointer}
-details{background:var(--card);border-radius:22px}
-summary{list-style:none;cursor:pointer;padding:18px clamp(18px,2.6vw,28px);font-weight:600;display:flex;justify-content:space-between;align-items:center;min-height:60px;border-radius:22px}
-summary::-webkit-details-marker{display:none}summary::after{content:"+";font-size:24px;font-weight:400;line-height:1;color:var(--mute)}details[open] summary::after{content:"\2212"}
-.body{padding:0 clamp(18px,2.6vw,28px) 24px}
+#more{border:0;background:var(--bg);border-radius:10px;min-height:44px;padding:0 18px;font-weight:500;margin-top:12px;cursor:pointer}
+/* the chat */
+#chat{display:flex;flex-direction:column;gap:2px;padding-bottom:0}#chat a{color:var(--mute);font-size:14px;text-underline-offset:3px}
+#chatlist{list-style:none;margin:8px 0 0;padding:0;overflow:auto;max-height:380px;overscroll-behavior:contain;scrollbar-width:thin}#chatlist:focus-visible{outline-offset:-2px}
+#chatlist li{padding:9px 8px 9px 0;border-top:1px solid var(--rule);overflow-wrap:anywhere}#chatlist div{display:flex;gap:8px;align-items:baseline;font-size:14px;white-space:nowrap}#chatlist b,#chatlist span{overflow:hidden;text-overflow:ellipsis}#chatlist b{font-weight:600;flex:0 1 auto}#chatlist span{flex:0 1 auto}#chatlist time{margin-inline-start:auto;flex:none}#chatlist p{margin:1px 0 0;font-size:15px;line-height:1.4;white-space:pre-line}
+/* what to know about the calls */
+footer{order:4;display:grid;color:var(--mute);font-size:13px;border:0!important}footer>p{order:1;padding:14px 16px 24px;max-width:78ch}
+summary{list-style:none;cursor:pointer;padding:0 16px;font-size:15px;font-weight:500;color:var(--ink);display:flex;justify-content:space-between;align-items:center;min-height:52px}
+summary::-webkit-details-marker{display:none}summary::after{content:"+";font-size:22px;font-weight:400;line-height:1;color:var(--mute)}details[open] summary::after{content:"\2212"}
+footer details{border-bottom:1px solid var(--rule)}.body{padding:0 16px 22px;color:var(--ink);font-size:15px}
 .rules,.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:20px 40px;margin-top:14px}
 .rules ul{list-style:none;margin:8px 0 0;padding:0}.rules li{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:4px;padding:9px 0;border-top:1px solid var(--rule);color:var(--mute)}.rules li.ok{color:var(--ink)}.rules li b{font-weight:600}
-.cols{font-size:15px}
-footer{color:var(--mute);font-size:14px;padding:6px 4px;max-width:78ch}
-#chat{display:flex;flex-direction:column;gap:6px}#chat a{color:var(--mute);font-size:14px;text-underline-offset:3px}#chatwhat{font-size:14px}
-#chatlist{list-style:none;margin:6px 0 0;padding:0;overflow:auto;max-height:380px;overscroll-behavior:contain;scrollbar-width:thin}#chatlist:focus-visible{outline-offset:-2px}
-#chatlist li{padding:10px 8px 10px 0;border-top:1px solid var(--rule);overflow-wrap:anywhere}#chatlist div{display:flex;gap:8px;align-items:baseline;font-size:14px;white-space:nowrap}#chatlist b,#chatlist span{overflow:hidden;text-overflow:ellipsis}#chatlist b{font-weight:600;flex:0 1 auto}#chatlist span{flex:0 1 auto}#chatlist time{margin-inline-start:auto;flex:none}#chatlist p{margin:2px 0 0;font-size:15px;line-height:1.4;white-space:pre-line}
-@media(max-width:640px){header h1{order:-2;flex-basis:calc(100% - 60px)}header #snd{order:-1}td{font-size:15px}.card,details{border-radius:18px}}
-@media(max-width:359px){.seg button{padding:0 10px}.tf button{min-width:0;padding:0 9px}.body{font-size:15px}}
-@media(min-width:1000px){.page{grid-template-columns:minmax(0,1fr) clamp(370px,31vw,540px);grid-template-rows:auto auto 1fr}.page>*{grid-column:1/-1}
-#call{grid-column:2;grid-row:2}#trade{grid-column:2;grid-row:3}
-#view{grid-column:1;grid-row:2/span 2;align-self:stretch;min-height:max(540px,calc(100dvh - 100px));display:flex;flex-direction:column}#chart{flex:1 1 0;height:auto;min-height:0}}
-@media(min-width:1000px) and (max-width:1499px){.page.off{grid-template-rows:auto auto auto 1fr}.page.off #view{grid-row:2/span 3}.page.off #chat{grid-column:2;grid-row:4;align-self:stretch;contain:size;min-height:270px}.page.off #chatlist{max-height:none;flex:1 1 0;min-height:0}}
-@media(min-width:1500px){.page{grid-template-columns:minmax(0,1fr) clamp(370px,25vw,480px) clamp(270px,19vw,360px)}.page #chat{grid-column:3;grid-row:2/span 2;align-self:stretch;contain:size}#chatlist{max-height:none;flex:1 1 0;min-height:0}}
-@media(min-width:1700px){body{font-size:17px}.mute,.key,#state{font-size:15px}}
-.embed{color-scheme:dark;--bg:#14181d;--card:#1c2229;--ink:#eef1f4;--mute:#97a3b0;--rule:#313a45;overflow:hidden}
-.embed header,.embed #trade,.embed #chat,.embed .record,.embed details,.embed footer{display:none!important}.embed .page{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:none;padding:0;gap:14px}
-.embed .card{border-radius:12px;padding:16px;border:1px solid var(--rule)}.embed #call,.embed #view{grid-column:1;grid-row:auto}.embed #view{display:block;min-height:0}.embed #chart{height:clamp(270px,44vw,440px)}
-.embed #say,.embed #left{font-size:clamp(26px,7cqi,38px)}.embed #call{padding-block:12px}.embed #prog{margin-top:8px}
+@media(max-width:480px){.tf button{padding:0 8px;min-width:36px}.line{gap:2px 6px}#gapt{display:none}}
+@media(min-width:700px){.top{grid-template-columns:repeat(5,auto) 1fr;justify-content:start;gap:10px 28px}#state{justify-self:end}}
+@media(min-width:1000px){
+.page{height:max(100dvh,620px);grid-template:auto minmax(0,1fr) var(--foot)/minmax(0,1fr) var(--side)}
+.key{flex-wrap:nowrap;white-space:nowrap}.key span{flex:none}#gapt{flex:0 1 auto;overflow:hidden;text-overflow:ellipsis}
+header{grid-column:1/-1;flex-wrap:nowrap;padding:8px 16px;min-height:64px;gap:clamp(14px,2.4vw,56px)}h1{margin:0}.top{order:0;flex:1 1 auto;gap:0 clamp(14px,2vw,48px)}.top b{font-size:clamp(17px,1.4vw,27px)}
+#view{border-bottom:0;border-right:1px solid var(--rule)}#chart{flex:1 1 0;height:auto;min-height:0}
+#side{order:3;display:flex;flex-direction:column;overflow-y:auto;scrollbar-width:thin;border-bottom:0}#side>*{flex:none;order:0!important;padding-inline:clamp(16px,1.3vw,28px)}
+#side>#chat{flex:1 0 170px;height:0;border-bottom:0}#chatlist{max-height:none;flex:1 1 0;min-height:0}
+footer{grid-column:1/-1;display:flex;align-items:center;gap:0 20px;border-top:1px solid var(--rule)!important;padding:0 16px;white-space:nowrap}footer>p{order:-1;max-width:none;padding:0;margin-inline-end:auto;overflow:hidden;text-overflow:ellipsis}
+footer details{border:0;flex:none}summary{min-height:0;height:calc(var(--foot) - 1px);padding:0;font-size:13px;gap:8px;color:var(--mute)}summary:hover,details[open] summary{color:var(--ink)}summary::after{font-size:17px}
+.body{position:fixed;z-index:6;inset:auto 0 var(--foot);max-height:min(70dvh,680px);overflow:auto;padding:20px clamp(16px,3vw,56px) 28px;background:var(--card);border-top:1px solid var(--rule);box-shadow:0 -20px 50px #0003;white-space:normal}}
+@media(min-width:1000px) and (max-width:1199px){.top>div:nth-child(5){display:none}.top{grid-template-columns:repeat(4,auto) 1fr}}
+@media(min-width:1900px){body{font-size:17px}.mute,.top .mute,#state,.tf button{font-size:15px}.key,#gapt,footer,summary{font-size:14px}}
+/* Inside KEX-FTP Trader: only the numbers, the call and the chart. With "fill" they take exactly the space the app gives them. */
+.embed{color-scheme:dark;overflow:hidden}.embed h1,.embed #coins,.embed #snd,.embed #trade,.embed #chat,.embed .record,.embed footer{display:none!important}
+.embed .page{height:auto;grid-template:none/minmax(0,1fr)}.embed header{order:1;grid-column:1;min-height:0;padding:10px 16px}.embed #side{display:contents}.embed #call{order:0!important;padding:12px 16px}.embed #view{border:0}.embed #chart{flex:none;height:clamp(270px,44vw,440px)}
+.embed #say,.embed #left{font-size:clamp(24px,7cqi,34px)}.embed #prog{margin-top:8px;height:6px}
+.fill .page{height:100dvh;grid-template-rows:auto auto minmax(0,1fr)}.fill #chart{flex:1 1 0;height:auto;min-height:0}
+@media(min-width:600px){.fill .page{grid-template:auto minmax(0,1fr)/var(--call,clamp(300px,36vw,600px)) minmax(0,1fr)}.fill #call{border-right:1px solid var(--rule)}.fill header{grid-column:2}.fill #view{grid-column:1/-1}}
+@media(min-width:600px) and (max-width:899px){.fill .top{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 12px}.fill .top>div:nth-child(5){display:block}.fill .top b{font-size:16px}.fill #state{justify-self:start}.fill .line{gap:2px 4px}.fill .tf button{min-width:34px;padding:0 8px;font-size:13px}}
+@media(max-height:600px){.fill .key,.fill #when{display:none}.fill #call{padding-block:8px}.fill #why{min-height:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fill .page{--call:clamp(300px,40vw,600px)}} /* a low window: the chart gets the room */
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
-<main class="page off">
+<main class="page">
 <header>
-  <h1>KEX-FTP signals</h1>
+  <h1><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M7 2l6 9H1z" fill="var(--up)"/><path d="M15 20l6-9H9z" fill="var(--down)"/></svg>KEX-FTP signals</h1>
   <div class="seg" id="coins" hidden role="group" aria-label="Coin"><button data-c="btc">BTC</button><button data-c="eth">ETH</button><button data-c="sol">SOL</button></div>
-  <div class="seg" id="wins" role="group" aria-label="Market length"><button data-w="300">5 min</button><button data-w="900">15 min</button></div>
-  <button id="snd" aria-pressed="false" aria-label="Sound when a call is made"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="off" d="M16 9.8l4.4 4.4M20.4 9.8L16 14.2"/></svg></button>
-</header>
-
-<section class="card" id="call" aria-label="Current call">
-  <div><p class="mute" id="when">Loading the current market</p><div id="say" aria-live="polite">Connecting</div></div>
-  <div id="left" role="timer">–:––</div>
-  <p class="mute" id="why" style="grid-column:1/-1">Getting live prices.</p>
-  <div id="prog"><i style="width:0"></i></div>
-</section>
-
-<section class="card" id="view" aria-label="Chart">
   <div class="top">
     <div><span class="mute">Polymarket price</span><b id="now">–</b></div>
     <div><span class="mute">Coinbase price</span><b id="cbp">–</b></div>
     <div><span class="mute">Target</span><b id="line">–</b></div>
     <div><span class="mute" id="leadl">Difference</span><b id="lead">–</b></div>
     <div><span class="mute" id="gapl">Coinbase gap</span><b id="gap">–</b></div>
+    <span id="state" class="wait">Connecting</span>
   </div>
-  <div class="line"><div class="seg tf" id="tfs" role="group" aria-label="Candle size"><button data-t="15">15s</button><button data-t="60">1m</button><button data-t="300">5m</button><button data-t="900">15m</button><button data-t="3600">1h</button><button data-t="86400">1d</button></div><div class="seg tf" role="group" aria-label="Zoom"><button id="zo" aria-label="Zoom out">−</button><button id="zi" aria-label="Zoom in">+</button><button id="zr" disabled>Reset</button></div><div class="seg tf"><button id="cs" aria-pressed="true" title="Show or hide the candles">Candles</button></div><div class="seg tf"><button id="so" aria-expanded="false" aria-controls="skin">Settings</button></div><div class="seg tf" id="tools" role="group" aria-label="Draw on the chart"><button data-k="s" aria-pressed="false">Support</button><button data-k="r" aria-pressed="false">Resistance</button><button id="dc" disabled>Clear</button></div></div>
+  <button id="snd" aria-pressed="false" aria-label="Sound when a call is made"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="off" d="M16 9.8l4.4 4.4M20.4 9.8L16 14.2"/></svg></button>
+</header>
+
+<section class="card" id="view" aria-label="Chart">
+  <div class="line"><div class="seg tf" id="tfs" role="group" aria-label="Candle size"><button data-t="15">15s</button><button data-t="60">1m</button><button data-t="300">5m</button><button data-t="900">15m</button><button data-t="3600">1h</button><button data-t="86400">1d</button></div><div class="seg tf" role="group" aria-label="Zoom"><button id="zo" aria-label="Zoom out">−</button><button id="zi" aria-label="Zoom in">+</button><button id="zr" disabled>Reset</button></div><div class="seg tf"><button id="cs" aria-pressed="true" title="Show or hide the candles">Candles</button></div><div class="seg tf"><button id="so" aria-expanded="false" aria-controls="skin">Settings</button></div><div class="seg tf" id="tools" role="group" aria-label="Draw on the chart"><button data-k="s" aria-pressed="false">Support</button><button data-k="r" aria-pressed="false">Resistance</button><button id="dc" disabled>Clear</button></div>
   <div id="skin" role="group" aria-label="Chart settings" hidden>
     <label>Candle size<output></output><input type="range" data-s="gap" min="3" max="60"></label>
     <label>Gap between candles<output></output><input type="range" data-s="space" min="0" max="10"></label>
     <label>Volume height<output></output><input type="range" data-s="vol" min="5" max="40"></label>
     <label>Blue line thickness<output></output><input type="range" data-s="line" min="1" max="6" step="0.5"></label>
-    <div class="sw"><label><input type="checkbox" data-s="volume">Volume</label><label><input type="checkbox" data-s="poly">Blue Polymarket line</label><label><input type="checkbox" data-s="grid">Grid lines</label><label><input type="checkbox" data-s="last15">15 min market: last 15 minutes only</label><button class="quiet" id="sr">Back to normal</button></div>
+    <div class="sw"><label><input type="checkbox" data-s="volume">Volume</label><label><input type="checkbox" data-s="poly">Blue Polymarket line</label><label><input type="checkbox" data-s="grid">Grid lines</label><button class="quiet" id="sr">Back to normal</button></div>
   </div>
-  <div class="say"><p class="mute" id="gapt">Comparing Coinbase with Polymarket</p><span id="state" class="wait">Connecting</span></div>
+  </div>
   <svg id="chart" role="img" aria-label="Coinbase candles and volume with Polymarket's price and the target. Scroll or pinch to zoom, drag to move, drag a scale to stretch it. Press Support or Resistance to draw on it."></svg>
   <div class="key">
     <span id="kv" hidden><svg width="22" height="16"><rect x="2" y="7" width="5" height="8" rx="1" fill="var(--up)" opacity=".5"/><rect x="9" y="2" width="5" height="13" rx="1" fill="var(--down)" opacity=".5"/><rect x="16" y="9" width="5" height="6" rx="1" fill="var(--up)" opacity=".5"/></svg><i id="vk" style="font-style:normal"></i></span>
     <span id="kc"><svg width="22" height="16"><path d="M5 1v14M16 1v14" stroke="var(--mute)"/><rect x="2" y="4" width="6" height="8" rx="1.5" fill="var(--up)"/><rect x="13" y="4" width="6" height="8" rx="1.5" fill="var(--down)"/></svg><span id="ck">Coinbase, 1 minute</span></span>
     <span><svg width="22" height="16"><path d="M1 11C7 2 13 14 21 5" fill="none" stroke="var(--poly)" stroke-width="2.5" stroke-linecap="round"/></svg><span id="pk">Polymarket price, a 60 second average</span></span>
     <span><svg width="22" height="16"><path d="M1 8h20" stroke="var(--ink)" stroke-width="2" stroke-dasharray="5 4"/></svg>Target</span>
+    <p id="gapt">Comparing Coinbase with Polymarket</p>
   </div>
+</section>
+
+<div id="side">
+<section class="card" id="call" aria-label="Current call">
+  <div><p class="mute" id="when">Loading the current market</p><div id="say" aria-live="polite">Connecting</div></div>
+  <div id="left" role="timer">–:––</div>
+  <p class="mute" id="why" style="grid-column:1/-1">Getting live prices.</p>
+  <div id="prog"><i style="width:0"></i></div>
 </section>
 
 <section class="card" id="trade" aria-label="Trade">
@@ -156,10 +178,10 @@ footer{color:var(--mute);font-size:14px;padding:6px 4px;max-width:78ch}
   <div class="buys">
     <div class="side"><button class="buy bu" id="bUP" disabled><span id="bUPt">Up</span><b id="au">–</b><small id="bUPp"></small></button><button class="out" id="sUP" disabled hidden><b>Sell Up</b><span id="sUPp">None held</span></button></div>
     <div class="side"><button class="buy bd" id="bDOWN" disabled><span id="bDOWNt">Down</span><b id="ad">–</b><small id="bDOWNp"></small></button><button class="out" id="sDOWN" disabled hidden><b>Sell Down</b><span id="sDOWNp">None held</span></button></div>
-    <div class="fairbox"><span class="mute">Our chance of Up</span><b id="fair">–</b></div>
   </div>
-  <div class="tp" id="tprow" hidden><span><label for="tpon"><input type="checkbox" id="tpon">Take profit</label><span class="seg unit" id="unit" role="group" aria-label="Take profit in"><button data-u="cents" aria-label="Cents">¢</button><button data-u="dollars" aria-label="Dollars">$</button></span><label for="tpv"><span id="tppre">+</span><input id="tpv" type="number" inputmode="decimal"><span id="tpsuf">¢</span></label></span><p id="tpsee" class="mute"></p></div>
   <p id="tmsg" role="status" class="mute"></p>
+  <div class="fairbox"><div id="odds" aria-hidden="true"><i></i></div><span class="mute">Our chance of Up</span><b id="fair">–</b></div>
+  <div class="tp" id="tprow" hidden><span><label for="tpon"><input type="checkbox" id="tpon">Take profit</label><span class="seg unit" id="unit" role="group" aria-label="Take profit in"><button data-u="cents" aria-label="Cents">¢</button><button data-u="dollars" aria-label="Dollars">$</button></span><label for="tpv"><span id="tppre">+</span><input id="tpv" type="number" inputmode="decimal"><span id="tpsuf">¢</span></label></span><p id="tpsee" class="mute"></p></div>
   <div id="setup" hidden><ol>
     <li>On your computer, download <a href="kex-ftp-trader.zip">KEX-FTP Trader</a>, unzip it and double-click <b>start.bat</b>.</li>
     <li>In the page it opens, press <b>Connect account</b> and add your Polymarket US key. The key stays on your computer.</li>
@@ -190,18 +212,21 @@ footer{color:var(--mute);font-size:14px;padding:6px 4px;max-width:78ch}
   <button id="more" hidden>Show all calls</button>
   <p class="mute" id="rs" style="margin-top:14px"></p>
 </section>
+</div>
 
-<details class="callonly"><summary>How calls are made</summary><div class="body"><p class="mute" id="rnote"></p><div class="rules" id="rules"></div></div></details>
-<details><summary>How far to trust this</summary><div class="body cols">
+<footer>
+<p>None of these calls has a proven profit. Not financial advice. Not affiliated with Polymarket, Coinbase or Binance.</p>
+<details class="callonly" name="about"><summary>How calls are made</summary><div class="body"><p class="mute" id="rnote"></p><div class="rules" id="rules"></div></div></details>
+<details name="about"><summary>How far to trust this</summary><div class="body cols">
   <p><b>None of these rules has a proven profit.</b> Strong favorite and Evening surge: on 17,797 Bitcoin 5 minute markets from 22 October to 24 December 2026, they made 1,018 calls and 89.5% were right. After app fees that averaged +1.2 cents a contract, with a likely range of −0.5 to +2.6. The range includes losing money.</p>
   <p><b>All three agree is tested, not proven.</b> It was chosen on 40 days, then checked on 1 to 25 December: 156 calls, 98.1% right, +4.6 cents a contract after app fees, with a likely range of +2.7 to +6.4. One wrong call costs about as much as 14 right ones earn, so a few extra losses would erase that.</p>
   <p><b>A high win rate is not the same as profit.</b> A call bought at 91 cents wins 9 cents or loses 91, so about 92 in 100 must be right just to break even.</p>
-  <p><b>The 15 minute rules are weaker.</b> On 30 unseen days of Bitcoin markets they averaged about +1 cent a contract at API fees, with ranges from about −3 to +4. They were tested every 10 seconds; this page checks once a minute.</p>
   <p class="othercoins" hidden><b>Ethereum and Solana have no calls yet.</b> The rules were built on Bitcoin. Calls for the other two stay off until rules have been tested on their own past markets.</p>
   <p class="record" hidden><b>The track record is worked out from past prices,</b> with the same code that makes live calls. It includes markets from when this page was closed, and every losing call. A real order placed seconds later may cost more.</p>
   <p><b>Prices.</b> Polymarket US gives the blue line, the target, the costs and the results. Candles are Coinbase's, so they can sit a little above or below the blue line. Our chance is worked out from Binance's one second prices, which the rules were tested on.</p>
+  <p><b>This page collects nothing.</b> It is for research and education. It can only trade through KEX-FTP Trader running on your own computer, when you click.</p>
 </div></details>
-<footer>None of these calls has a proven profit. For research and education, not financial advice. This page collects nothing. It can only trade through KEX-FTP Trader running on your own computer, when you click. Not affiliated with Polymarket, Coinbase or Binance.</footer>
+</footer>
 </main>
 
 <script id="engine">
@@ -279,7 +304,7 @@ const { COINS, RULES, slug, model, side, judge, paid, mid } = Engine;
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem('kexftp:' + k)) ?? d; } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem('kexftp:' + k, JSON.stringify(v)); } catch {} };
 const cfg = Object.assign({ coin: 'btc', win: 300, hrs: 6, stake: 10, fee: .11, sound: false, tf: 60, candles: true }, load('cfg', {})); if (!SHOW_COINS.includes(cfg.coin)) cfg.coin = 'btc';
-if (!COINS[cfg.coin]) cfg.coin = 'btc'; if (!RULES[cfg.win]) cfg.win = 300;
+cfg.win = 300; // the site is about the 5 minute market. Only a KEX-FTP Trader from before 31 December 2026 can still ask its chart for 15 minutes
 const TF = { 15: ['15 second', 48, ''], 60: ['1 minute', 0, ''], 300: ['5 minute', 36, '1M'], 900: ['15 minute', 44, '15M'], 3600: ['1 hour', 48, '1H'], 86400: ['1 day', 60, '1D'] }; // name, candles shown, size of the blue line's older steps
 if (!TF[cfg.tf]) cfg.tf = cfg.tf < 60 ? 15 : 60;
 let skew = 0, gen = 0, cur = null, all = false, alerted = '';
@@ -349,13 +374,13 @@ async function liveLine() {
 const deep = {}, poly = { btc: new Map(), eth: new Map(), sol: new Map() }, bars = {}, past = {}, busyFeed = {};
 const barsOf = (coin, tf) => bars[coin + tf] = bars[coin + tf] || new Map();
 // How the chart looks. Change it under Settings, above the chart.
-const NORMAL = { gap: 10, space: 2, vol: 17, line: 2, volume: true, poly: true, grid: true, last15: false }, LIMIT = { gap: [3, 60], space: [0, 10], vol: [5, 40], line: [1, 6] }; // gap: pixels from candle to candle; space: pixels left empty between them; vol: per cent
+const NORMAL = { gap: 10, space: 2, vol: 17, line: 2, volume: true, poly: true, grid: true }, LIMIT = { gap: [3, 60], space: [0, 10], vol: [5, 40], line: [1, 6] }; // gap: pixels from candle to candle; space: pixels left empty between them; vol: per cent
 // How wide a candle is: all of its place but a small gap, which stays the same however far you zoom in
 const thick = (place, space) => { if (!space) return Math.ceil(place); const w = Math.max(1, Math.floor(place - Math.min(space, place * .35) + .01)); return w > 7 || w % 2 ? w : w + 1 < place ? w + 1 : w - 1; };
 const tidySkin = d => Object.fromEntries(Object.entries(NORMAL).map(([k, v]) => [k, typeof d?.[k] !== typeof v || d[k] !== d[k] ? v : LIMIT[k] ? Math.max(LIMIT[k][0], Math.min(LIMIT[k][1], d[k])) : d[k]]));
 let skin = tidySkin(load('skin', {})), wide = 800, hand = null; // wide: the chart's width now; hand: the price scale while you have set it yourself
 const usual = m => { // the stretch of time the chart shows before any zooming
-  const tf = cfg.tf, k = Math.floor(now() / tf) * tf; if (tf === 60 && m.win === 900 && skin.last15) return [k - 840, k + 120];
+  const tf = cfg.tf, k = Math.floor(now() / tf) * tf;
   const z = tf < 60 ? k + 3 * tf : tf === 60 ? Math.max(k + 120, Math.min(m.start + m.win, k + 300)) : Math.max(m.start + m.win, k + 2 * tf); return [z - Math.max(12, Math.min(wide / skin.gap, most(tf) - 4)) * tf, z];
 };
 const MOST = 300, most = tf => tf < 60 ? 120 : MOST, zooms = {}; // candles back you can look; the zoom of each candle size: { len, end, ahead }, end = null follows the live price, with ahead seconds of room after it
@@ -466,7 +491,7 @@ function paint() {
   if (!cur || cur.coin !== cfg.coin || cur.win !== cfg.win || t >= cur.start + cur.win) { const old = cur; cur = fresh(); if (old && old.coin === cur.coin) cur.polyAt = old.polyAt; livePrices(); liveSecs(); liveLine(); livePoly(); liveBars(); if (old && old.coin === cur.coin && old.win === cur.win) setTimeout(record, 35000); }
   const m = cur, sec = t - m.start, left = Math.max(0, m.win - sec), P = reader(m.coin); decide(m);
   $('left').textContent = Math.floor(left / 60) + ':' + String(Math.floor(left % 60)).padStart(2, '0');
-  $('prog').firstChild.style.width = Math.min(100, 100 * sec / m.win) + '%';
+  $('prog').style.setProperty('--n', m.win / 60); $('prog').firstChild.style.width = Math.min(100, 100 * sec / m.win) + '%';
   $('when').textContent = `${C.name}, ${clock(m.start)} to ${clock(m.start + m.win)}`;
   const okP = t - m.priceAt < 12, okS = t - m.secAt < 8, okL = t - (m.polyAt || 0) < 12, okB = coinbase(m.coin) != null && barsOf(m.coin, cfg.tf).size > 0, wait = sec < 12 && !(okP && okS && okL && okB) || t - began < 12 && !okL;
   $('state').textContent = wait ? 'Connecting' : !okP || !okL ? 'Polymarket delayed' : !okS ? 'Binance delayed' : !okB ? 'Coinbase delayed' : 'Live'; $('state').className = wait ? 'wait' : okP && okS && okL && okB ? '' : 'bad';
@@ -484,6 +509,7 @@ function paint() {
   gapline(m);
   const last = m.secAt, md = last > m.start ? model(P, m.start, m.win, Math.min(last - m.start, m.win - 1)) : null;
   pub = okP && r ? { UP: Math.round(r[0] * 100), DOWN: Math.round(r[1] * 100) } : {}; ticket(); $('fair').textContent = md && okS ? Math.round(md.up * 100) + '%' : '–';
+  $('odds').hidden = pub.UP == null; $('odds').style.setProperty('--p', 100 * pub.UP / (pub.UP + pub.DOWN) + '%'); $('odds').firstChild.hidden = !(md && okS); if (md) $('odds').style.setProperty('--f', Math.max(1, Math.min(99, md.up * 100)) + '%');
   if ($('rules').closest('details').open) {
     const d = r && mid(r, 1) >= .5 ? 1 : -1, x = side(P, m.start, m.win, Math.max(0, Math.min(last - m.start, m.win - 1)), m.rows, m.rows.length - 1, d, m.others);
     $('rnote').textContent = `A call needs every test of one rule to pass at a minute mark. Shown live for ${d > 0 ? 'Up' : 'Down'}, the side ahead.`;
@@ -497,7 +523,8 @@ let stay = []; // the levels of the take profit lines KEX-FTP Trader draws over 
 let room = { up: 0, down: 0 }; // the same for downloads from before 30 Dec: pixels above or below the price now
 const say = (kind, value) => { if (EMBED && say[kind] !== value) { say[kind] = value; parent.postMessage({ kexftp: kind, value }, '*'); } };
 if (EMBED) {
-  addEventListener('message', e => { const d = e.data || {}; if (e.source !== parent) return; if (d.busy) stepAside(); if ('trade' in d) { trade.open = tradeOf(d.trade); soon(); } if (d.room) { room = { up: Math.max(0, Math.min(2000, +d.room.up || 0)), down: Math.max(0, Math.min(2000, +d.room.down || 0)) }; soon(); } if (Array.isArray(d.levels)) { stay = d.levels.filter(Number.isFinite).slice(0, 8); soon(); } if (d.marks) adopt(d.marks); if (typeof d.skin === 'string') { try { const n = tidySkin(JSON.parse(d.skin)); if (JSON.stringify(n) !== JSON.stringify(skin)) dress(n); } catch {} } if (typeof d.candles === 'boolean' && d.candles !== cfg.candles) { say.candles = d.candles ? 'on' : 'off'; candles(d.candles); } if (!Object.hasOwn(COINS, d.coin) || !Object.hasOwn(RULES, d.win) || (d.coin === cfg.coin && d.win === cfg.win)) return; cfg.coin = d.coin; market(d.win); pick(); });
+  addEventListener('message', e => { const d = e.data || {}; if (e.source !== parent) return; if (d.busy) stepAside(); if ('fill' in d) document.documentElement.classList.toggle('fill', !!d.fill); // take exactly the space the app gives this frame
+     if ('trade' in d) { trade.open = tradeOf(d.trade); soon(); } if (d.room) { room = { up: Math.max(0, Math.min(2000, +d.room.up || 0)), down: Math.max(0, Math.min(2000, +d.room.down || 0)) }; soon(); } if (Array.isArray(d.levels)) { stay = d.levels.filter(Number.isFinite).slice(0, 8); soon(); } if (d.marks) adopt(d.marks); if (typeof d.skin === 'string') { try { const n = tidySkin(JSON.parse(d.skin)); if (JSON.stringify(n) !== JSON.stringify(skin)) dress(n); } catch {} } if (typeof d.candles === 'boolean' && d.candles !== cfg.candles) { say.candles = d.candles ? 'on' : 'off'; candles(d.candles); } if (!Object.hasOwn(COINS, d.coin) || !Object.hasOwn(RULES, d.win) || (d.coin === cfg.coin && d.win === cfg.win)) return; cfg.coin = d.coin; market(d.win); pick(); });
   new ResizeObserver(() => say('height', Math.ceil(document.querySelector('main').getBoundingClientRect().height))).observe(document.querySelector('main')); $('so').textContent = 'Chart settings'; say('ready', 1);
 }
 
@@ -558,7 +585,6 @@ function goals() {
 const held = d => here() ? T.held.find(h => h.slug === T.market.slug && h.side === d) : null;
 const exit = h => h && h.bid != null && order('/api/sell', { slug: h.slug, side: h.side, seen: h.bid, share: 1 }); // KEX-FTP Trader takes a resting take profit off first
 function ticket() {
-  document.querySelector('main').classList.toggle('off', !T);
   if (T && sumMode !== T.mode) { sumMode = T.mode; $('amt').value = cfg.amt?.[sumMode] || ''; }
   const on = !!T, ok = here(), k = cur && cur.call, amt = total();
   $('tctl').hidden = $('tprow').hidden = !on; $('tlink').hidden = on; $('tlink').textContent = setup ? 'Close' : 'Set up trading'; $('setup').hidden = on || !setup;
@@ -568,7 +594,7 @@ function ticket() {
     const b = $('b' + d), p = on ? ok ? quote(d) : null : pub[d], word = d === 'UP' ? 'Up' : 'Down', called = k && (k.d > 0) === (d === 'UP');
     $('b' + d + 't').textContent = (on ? 'Buy ' : '') + word + (called ? ', called' : ''); $(box).textContent = p == null ? '–' : Math.round(p) + '¢';
     b.className = `buy ${d === 'UP' ? 'bu' : 'bd'}${on ? ' go' : ''}`; b.disabled = !on || !ok || p == null || !amt || sending || (T.mode === 'real' && !T.book.live);
-    $('b' + d + 'p').textContent = !on || p == null ? '' : amt ? `$${amt} pays about $${(amt / paid(p / 100, T.market.rate)).toFixed(2)}` : 'Add an amount';
+    $('b' + d + 'p').textContent = !on || p == null ? '' : amt ? `Pays about $${(amt / paid(p / 100, T.market.rate)).toFixed(2)}` : 'Add an amount';
   }
   for (const d of ['UP', 'DOWN']) { // quick exits: everything held on that side of this market
     const h = held(d), x = $('s' + d), g = h && h.bid != null && h.entry != null ? (h.bid - h.entry) * h.size / 1e4 : null; x.hidden = !on;
@@ -607,7 +633,6 @@ $('tlink').addEventListener('click', () => { setup = !setup; tell(''); ticket();
 $('tpon').addEventListener('change', e => local('/api/settings', { tp_on: e.target.checked }).then(sync2).catch(x => tell(x.message, 'err')));
 for (const b of $('unit').children) b.addEventListener('click', () => { $('tpv').blur(); for (const k in typed) delete typed[k]; local('/api/settings', { tp_unit: b.dataset.u }).then(sync2).then(ticket).catch(x => tell(x.message, 'err')); });
 $('tpv').addEventListener('input', ticket); $('tpv').addEventListener('change', e => local('/api/settings', inUsd() ? { tp_usd: +e.target.value } : { tp: +e.target.value }).then(sync2).catch(x => tell(x.message, 'err')));
-
 
 // ---------- Chart: Coinbase candles, Polymarket's price, the target ----------
 let hover = null; const NS = 'http://www.w3.org/2000/svg';
@@ -771,7 +796,7 @@ $('chart').addEventListener('dblclick', e => { if (sel || tool || Date.now() - p
 // Chart settings
 const UNIT = { gap: v => v + ' px', space: v => v + ' px', vol: v => v + '%', line: v => v + ' px' };
 function showSkin() { for (const i of $('skin').querySelectorAll('[data-s]')) { const k = i.dataset.s; if (i.type === 'checkbox') i.checked = skin[k]; else { i.value = skin[k]; i.previousElementSibling.textContent = UNIT[k](skin[k]); } } $('pk').parentNode.hidden = !(skin.poly || !cfg.candles); }
-function dress(d, tell) { const was = skin; skin = tidySkin(d); if (was.gap !== skin.gap || was.last15 !== skin.last15) for (const k in zooms) delete zooms[k]; save('skin', skin); showSkin(); moved(); if (tell) say('skin', JSON.stringify(skin)); else say.skin = JSON.stringify(skin); }
+function dress(d, tell) { const was = skin; skin = tidySkin(d); if (was.gap !== skin.gap) for (const k in zooms) delete zooms[k]; save('skin', skin); showSkin(); moved(); if (tell) say('skin', JSON.stringify(skin)); else say.skin = JSON.stringify(skin); }
 $('skin').addEventListener('input', e => { const k = e.target.dataset.s; if (k) dress({ ...skin, [k]: e.target.type === 'checkbox' ? e.target.checked : +e.target.value }, true); });
 $('sr').addEventListener('click', () => dress(NORMAL, true)); $('so').addEventListener('click', () => { const on = $('skin').hidden; $('skin').hidden = !on; $('so').setAttribute('aria-expanded', on); moved(); }); showSkin();
 new ResizeObserver(() => { if (cur) draw(cur); }).observe($('chart')); // fit the new size straight away
@@ -816,9 +841,9 @@ function show(rec, part, bad) {
 
 // ---------- Polymarket's public chat for the market on show ----------
 // Written by Polymarket's users. It goes on the page as plain text only: no links, no pictures. Adverts in disguised letters or with web addresses, and messages reported there, are left out.
-const CHAT = { btc300: 10684, btc900: 10192, eth300: 10683, eth900: 10191, sol300: 10686, sol900: 10423 }; let talk = { of: '', L: [] }, talkKey = '';
+const CHAT = { btc300: 10684, eth300: 10683, sol300: 10686 }; let talk = { of: '', L: [] }, talkKey = '';
 const ago = s => s < 60 ? 'now' : s < 3600 ? Math.floor(s / 60) + 'm' : s < 86400 ? Math.floor(s / 3600) + 'h' : Math.floor(s / 86400) + 'd';
-const advert = t => /[\u034f\u200b\u200e\u200f\u2060-\u206f]|[\u{1d400}-\u{1d7ff}]/u.test(t) || /https?:|www\.|t\.me|discord|\b[\w-]+\.(com|io|xyz|app|net|org|me|gg|ai|bot|pro|trade|fun|co)\b/i.test(t);
+const advert = t => /[\u034f\u200b\u200e\u200f\u2060-\u206f]|[\u{1d400}-\u{1d7ff}]/u.test(t) || /https?:|www\.|t\.me|discord|whats ?app|telegram|\+\d[\d ()-]{7,}|\b[\w-]+\.(com|io|xyz|app|net|org|me|gg|ai|bot|pro|trade|fun|co)\b/i.test(t);
 async function liveChat() {
   if (EMBED || document.hidden) return; const of = cfg.coin + cfg.win, id = CHAT[of]; if (!id) return;
   try {
@@ -837,7 +862,7 @@ function showChat() {
 // ---------- Controls ----------
 function ui() {
   $('coins').hidden = SHOW_COINS.length < 2; for (const b of $('coins').children) b.hidden = !SHOW_COINS.includes(b.dataset.c); for (const e of document.querySelectorAll('.othercoins')) e.hidden = SHOW_COINS.length < 2;
-  for (const b of $('coins').children) b.setAttribute('aria-pressed', b.dataset.c === cfg.coin); for (const b of $('wins').children) b.setAttribute('aria-pressed', +b.dataset.w === cfg.win);
+  for (const b of $('coins').children) b.setAttribute('aria-pressed', b.dataset.c === cfg.coin);
   $('snd').setAttribute('aria-pressed', cfg.sound); for (const e of document.querySelectorAll('.callonly')) e.hidden = !COINS[cfg.coin].calls; for (const e of document.querySelectorAll('.record')) e.hidden = !SHOW_RECORD || !COINS[cfg.coin].calls; $('hrs').value = cfg.hrs; $('fee').value = cfg.fee; $('ck').textContent = `Coinbase ${cfg.coin.toUpperCase()}/USD, ${TF[cfg.tf][0]}`; $('vk').textContent = `Coinbase volume, ${TF[cfg.tf][0]}`; $('kc').hidden = !cfg.candles; $('kv').hidden = cfg.candles; $('cs').setAttribute('aria-pressed', cfg.candles);
   $('chart').setAttribute('aria-label', `${cfg.candles ? 'Coinbase candles and volume with Polymarket’s price and the target' : 'Polymarket’s price, the target and Coinbase’s volume'}. Scroll or pinch to zoom, drag to move, drag a scale to stretch it. Press Support or Resistance to draw on it.`); $('pk').textContent = cfg.tf <= 60 ? 'Polymarket price, a 60 second average' : 'Polymarket price'; for (const b of $('tfs').children) b.setAttribute('aria-pressed', +b.dataset.t === cfg.tf); save('cfg', cfg);
 }
@@ -846,7 +871,6 @@ const market = win => { // 15 minutes opens on 1 minute candles of the past 15 m
 };
 const pick = () => { all = false; tool = sel = edit = undo = ghost = null; ui(); redraw(); paint(); record(); showChat(); liveChat(); if (T) { tell(''); usemarket(); } };
 $('coins').addEventListener('click', e => { const c = e.target.dataset.c; if (c && c !== cfg.coin) { cfg.coin = c; pick(); } });
-$('wins').addEventListener('click', e => { const w = +e.target.dataset.w; if (w && w !== cfg.win) { market(w); pick(); } });
 $('tfs').addEventListener('click', e => { const t = +e.target.dataset.t; if (t && t !== cfg.tf) { cfg.tf = t; hand = null; ui(); $('zr').disabled = !zooms[t]; paint(); liveBars(); livePast(); liveDeep(); } });
 const candles = on => { cfg.candles = on; ui(); showSkin(); redraw(); };
 $('cs').addEventListener('click', () => { candles(!cfg.candles); say('candles', cfg.candles ? 'on' : 'off'); });
@@ -855,6 +879,9 @@ $('hrs').addEventListener('change', e => { cfg.hrs = +e.target.value; all = fals
 $('fee').addEventListener('change', e => { cfg.fee = +e.target.value; ui(); show(load(KEY(), {})); });
 $('stake').value = cfg.stake; $('stake').addEventListener('input', e => { const v = +e.target.value; if (v > 0) { cfg.stake = v; ui(); show(load(KEY(), {})); } });
 $('more').addEventListener('click', () => { all = !all; show(load(KEY(), {})); });
+
+addEventListener('keydown', e => { if (e.key === 'Escape') for (const d of document.querySelectorAll('footer details[open]')) { d.open = false; d.firstChild.focus(); } });
+addEventListener('click', e => { if (innerWidth >= 1000 && !e.target.closest('footer')) for (const d of document.querySelectorAll('footer details[open]')) d.open = false; if (!e.target.closest('#skin, #so') && $('so').getAttribute('aria-expanded') === 'true') $('so').click(); });
 
 const every = (ms, f) => { const go = async () => { try { await f(); } catch {} setTimeout(go, ms); }; go(); };
 const sync = async () => { const a = Date.now(), d = await get(BN + '/time'), b = Date.now(); skew = d.serverTime - (a + b) / 2; };

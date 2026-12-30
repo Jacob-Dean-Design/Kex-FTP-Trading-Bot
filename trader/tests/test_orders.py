@@ -267,7 +267,7 @@ def test_guards():
     no("over your $100", go, t, "/api/buy", side="UP", total=101, seen=52)
     no("Add an amount", go, t, "/api/buy", side="UP", total=0, seen=52)
     no("Add an amount", go, t, "/api/buy", side="UP", total=float("nan"), seen=52)
-    no("new market", go, t, "/api/buy", slug="old", side="UP", total=5, seen=52)
+    no("new market", go, t, "/api/buy", slug="cpc-btc-updown-5m-2026-01-01-0000z", side="UP", total=5, seen=52)
     no("out of date", go, t, "/api/buy", side="UP", total=5, seen=52, mode="practice")
     ex.cash = 3; t.refresh(); no("$3.00 available", go, t, "/api/buy", side="UP", total=5, seen=52); ex.cash = 500; t.refresh()
     assert not ex.posts
@@ -473,6 +473,21 @@ def test_no_take_profit_comes_back_for_contracts_that_are_gone():
         time.sleep(1.2); t.pace.rest_until = 0
         left, waits = round(ex.net[SLUG] or 0, 2), round(sum(q for _, q in resting(t)) / 100, 2)
         assert "Sold" in r["text"] and waits == left and abs(left - size * (1 - share)) < .02, (share, trouble, left, waits, r)
+
+
+def test_only_the_bitcoin_5_minute_market_and_older_trades_can_still_be_closed():
+    t = fresh(); assert t.action("/api/pick", {"asset": "BTC", "minutes": 5}) == {} and t.market["slug"] == SLUG and (t.asset, t.minutes) == ("BTC", 5)
+    for asset, minutes in (("ETH", 5), ("BTC", 15), ("XRP", 5), (None, None)): no("only trades the bitcoin 5 minute", t.action, "/api/pick", {"asset": asset, "minutes": minutes})
+    old = "cpceth-eth-updown-15m-" + SLUG[-16:]; assert u.Trader.end_of(old) > time.time()
+    no("only trades the bitcoin 5 minute market, so nothing was sent", t.action, "/api/buy", {"click": "x1", "mode": "real", "slug": old, "side": "UP", "total": 20, "seen": 52, "kind": "market"}); assert not ex.posts
+    ex.books[old] = (BIDS, ASKS); ex.net[old], ex.cost[old] = 20, 10.4; t.refresh()                                       # bought with an older version
+    end = time.time() + 5
+    t.want()
+    while not t.live(old) and time.time() < end: time.sleep(.05)
+    assert t.live(old), "no live prices for the older trade"
+    assert any(h["slug"] == old and h["bid"] == 50 for h in t.state()["held"])
+    t.action("/api/tp", {"click": "x2", "mode": "real", "slug": old, "side": "UP", "price": 70}); assert [o["price"] for o in t.refresh()["orders"]] == [70]
+    r = t.action("/api/sell", {"click": "x3", "mode": "real", "slug": old, "side": "UP", "seen": 50, "share": 1}); a = t.refresh(); assert "Sold" in r["text"] and not a["held"] and not a["orders"]
 
 
 def test_an_order_turned_away_is_never_sent_again():
