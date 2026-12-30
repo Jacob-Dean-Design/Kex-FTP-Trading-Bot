@@ -457,6 +457,24 @@ def test_sell_goes_through_when_a_cancel_or_check_is_turned_away():
     go(t, "/api/sell", side="UP", seen=50, share=1); assert flat()
 
 
+def test_no_take_profit_comes_back_for_contracts_that_are_gone():
+    """The sell goes through, but the account can't be read right after it or still shows the past."""
+    real_place, real_get = ex.place, u.Real.positions
+    for share, seen, trouble in ((1, 50, "away"), (.5, 50, "away"), (1, 50, "past"), (.5, 50, "past")):
+        t = fresh(); go(t, "/api/buy", side="UP", total=20, seen=52); size, past = ex.net[SLUG], t.refresh()["held"]
+        def place(body, *a, **k):
+            r = real_place(body, *a, **k)
+            if body.get("tif") != "TIME_IN_FORCE_GOOD_TILL_CANCEL" and trouble == "away": ex.turn_away = ["/open", "/positions"] * 4
+            if body.get("tif") != "TIME_IN_FORCE_GOOD_TILL_CANCEL" and trouble == "past": u.Real.positions = lambda s, *a, **k: {x: dict(h) for x, h in past.items()}
+            return r
+        ex.place = place
+        try: r = go(t, "/api/sell", side="UP", seen=seen, share=share)
+        finally: ex.place, u.Real.positions = real_place, real_get; ex.turn_away = []
+        time.sleep(1.2); t.pace.rest_until = 0
+        left, waits = round(ex.net[SLUG] or 0, 2), round(sum(q for _, q in resting(t)) / 100, 2)
+        assert "Sold" in r["text"] and waits == left and abs(left - size * (1 - share)) < .02, (share, trouble, left, waits, r)
+
+
 def test_an_order_turned_away_is_never_sent_again():
     t = fresh(); ex.turn_away = ["/v1/orders"]; no("nothing was bought", go, t, "/api/buy", side="UP", total=20, seen=52)
     time.sleep(.3); assert not ex.posts and len(ex.refused) == 1 and not t.unsure and not t.tracks["real"]

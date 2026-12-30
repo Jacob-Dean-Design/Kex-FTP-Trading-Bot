@@ -1374,7 +1374,9 @@ class Trader:
         if size < m["min"]:
             raise Refused("That amount is too small.")
         tp, usd = self.exit_plan(d.get("exit"))
-        return self.send(slug, side, "BUY", cap, size, not limit, tp, usd)
+        out = self.send(slug, side, "BUY", cap, size, not limit, tp, usd)
+        del out["filled"]                               # only sell() needs it
+        return out
 
     def exit_plan(self, seen):
         """(cents above entry, dollars to make): what the page showed at the click, or else the settings."""
@@ -1424,7 +1426,7 @@ class Trader:
             text = "Limit order placed: %s %s at %d¢" % (amount(size), side.title(), price)
         if t.get("goal"):
             text += ". Take profit at %d¢" % t["goal"]
-        return {"text": text + ".", "warn": warn}
+        return {"text": text + ".", "warn": warn, "filled": o["filled"]}
 
     def current(self, mode=None, resting=False):
         """The account, asked for again unless the last answer is fresh and newer than our last order.
@@ -1499,7 +1501,8 @@ class Trader:
         want = max(1, int(h["size"] * share))
         had = next((o["price"] for o in (self.acct[self.mode]["orders"]) if o["slug"] == slug
                     and o["side"] == side and o["action"] == "SELL"), None)
-        size = min(want, self.freed(slug, side))
+        free = self.freed(slug, side)
+        size = min(want, free)
         try:
             out = self.send(slug, side, "SELL", floor, size, True)
         except Refused as e:
@@ -1509,17 +1512,20 @@ class Trader:
                 try:
                     if self.unsure:
                         raise Refused("")
-                    self.place_tp(slug, side, int(had), self.refresh()["held"][slug]["size"])
+                    self.place_tp(slug, side, int(had), min(free, self.refresh()["held"][slug]["size"]))
                     text += " Your take profit is back in place."
                 except (Refused, KeyError):
                     text += " Your take profit was taken off."
             raise Refused(text)
-        left = self.acct[self.mode]["held"].get(slug)
-        if left and had:
+        # The account may not have answered since, or may still show what was just sold. A take profit for contracts
+        # that are gone would open the other side, so it never covers more than were free minus what this sell took.
+        h = self.acct[self.mode]["held"].get(slug)
+        left = min(h["size"], free - out.pop("filled")) if h and h["side"] == side else 0
+        if left > 0 and had:
             try:
-                self.place_tp(slug, side, int(had), left["size"])
+                self.place_tp(slug, side, int(had), left)
             except Refused as e:
-                out["warn"] = "%s left with no take profit. %s" % (amount(left["size"]), e)
+                out["warn"] = "%s left with no take profit. %s" % (amount(left), e)
         return out
 
     def place_tp(self, slug, side, price, size):

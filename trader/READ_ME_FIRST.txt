@@ -21,8 +21,9 @@ GOOD TO KNOW
   the dashed green line beside the price instead. There is no line until you buy, and it goes away once the
   trade is sold or the market ends.
 - The Bitcoin chart is in dollars and a take profit is in cents, so read the line by its tag, not by the dollar
-  scale. The further it is from the price now, the more cents are left to go. It is above the price for Up and
-  below it for Down, and they meet when the take profit sells.
+  scale. It is above the price for Up and below it for Down, and it stays at that level so it is easy to grab.
+  It sells when the odds reach the price on the tag, which can be before Bitcoin's price gets to the line. If
+  Bitcoin gets there first, the line moves on, and the tag still shows the real take profit and the price now.
 - Up odds and Down odds are in cents: they show your entry, the price now and the take profit where they are.
 - The line can't be dropped at or below the price now, because that would sell at once. If Polymarket US turns
   the new order away, the app puts the old take profit back and says so.
@@ -33,8 +34,8 @@ GOOD TO KNOW
   key, and it can't move your take profit: the app draws the line on top and sends the change itself.
 - Move the charts like a trading chart. Drag to go back in time, turn the wheel or pinch to zoom, and drag the
   prices or the times to stretch that scale. Double-click a scale, or press Reset, to go back to normal.
-- Chart settings changes the candle spacing and width, the height of the volume, the blue line and the grid.
-  The app remembers your choices and uses the same candle size on Up odds and Down odds.
+- Chart settings changes the candle size, the gap between candles, the height of the volume, the blue line and
+  the grid. The app remembers your choices and uses the same candle size on Up odds and Down odds.
 - If you move a chart so far that the price now is out of sight, the green line waits at the edge, and you can
   still drag it. Press Reset to see both in place again.
 - The Candles button above the chart turns the candles off, so only the Polymarket line and the volume are left.

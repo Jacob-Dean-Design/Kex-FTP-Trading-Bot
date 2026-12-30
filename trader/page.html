@@ -60,7 +60,7 @@ dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);bord
 <div class="fact num"><small>Price to beat</small><b id="beat">–</b></div><div class="fact num"><small>Coinbase price</small><b id="spot">–</b></div>
 <div class="fact num" id="left"><small>Time left</small><b id="clock">–</b></div></div>
 <div class="tools"><div class="tabs" id="of" role="group" aria-label="Chart"></div><div class="tabs" id="size" role="group" aria-label="Candle size"></div><div class="tabs" id="zoom" role="group" aria-label="Zoom"><button type="button" id="zo" aria-label="Zoom out">−</button><button type="button" id="zi" aria-label="Zoom in">+</button><button type="button" id="zr" disabled>Reset</button><button type="button" id="so" aria-expanded="false" aria-controls="look">Chart settings</button></div><div id="read" class="num"></div></div>
-<div id="look" role="group" aria-label="Chart settings" hidden><label>Candle spacing<output></output><input type="range" data-s="gap" min="3" max="40"></label><label>Candle width<output></output><input type="range" data-s="body" min="20" max="100" step="5"></label><div class="sw"><label><input type="checkbox" data-s="grid">Grid lines</label><button type="button" id="sr">Back to normal</button></div></div>
+<div id="look" role="group" aria-label="Chart settings" hidden><label>Candle size<output></output><input type="range" data-s="gap" min="3" max="60"></label><label>Gap between candles<output></output><input type="range" data-s="space" min="0" max="10"></label><div class="sw"><label><input type="checkbox" data-s="grid">Grid lines</label><button type="button" id="sr">Back to normal</button></div></div>
 <div id="past" class="num" role="group" aria-label="How the last markets finished" hidden></div>
 <div class="stage"><iframe id="frame" title="Coinbase candles, Polymarket's price, the target and the current call" sandbox="allow-scripts" referrerpolicy="no-referrer" hidden></iframe>
 <canvas id="c" role="img" aria-label="Candlestick chart"></canvas><div id="lines" class="num"></div></div></section>
@@ -120,18 +120,20 @@ group("kind",[["market","Market"],["limit","Limit"]],()=>kind,k=>{kind=k;$("kind
 group("tabs",[["held","Positions"],["orders","Open orders"],["history","History"]],()=>tab,t=>{tab=t;rowsKey="";$("tabs").sync();lists()});
 // ---- the website's own chart and calls. It runs sealed off: it can't reach this page, your account or your key.
 const SITE_CHART=`https://jacob-dean-design.github.io/Kex-FTP-Trading-Bot/?${Date.now()}#embed`,frame=$("frame"),framed=()=>of=="COIN"&&!!S&&["BTC","ETH","SOL"].includes(S.asset);
-let frameUp=false,called="";const tellFrame=more=>{if(!frameUp||!S)return;if(framed())more={...more,coin:S.asset.toLowerCase(),win:S.minutes*60,marks:S.marks,trade:tradeNow(),room,...(candles==null?{}:{candles})};if(more)frame.contentWindow.postMessage(more,"*")};
+let frameUp=false,called="";const tellFrame=more=>{if(!frameUp||!S)return;if(framed())more={...more,coin:S.asset.toLowerCase(),win:S.minutes*60,marks:S.marks,trade:tradeNow(),levels,...(candles==null?{}:{candles})};if(more)frame.contentWindow.postMessage(more,"*")};
 // Whether the chart shows candles. The chart is sealed off and can't remember it, so this page does.
-let candles=null,seen=null,room={up:0,down:0};try{candles={on:true,off:false}[localStorage.getItem("candles")]??null}catch{}
+let candles=null,seen=null,levels=[];try{candles={on:true,off:false}[localStorage.getItem("candles")]??null}catch{}
 // How the charts look. The settings above the Bitcoin chart and the ones above the odds are the same, and this page keeps them.
-const NORMAL={gap:10,body:70,grid:true},LIMIT={gap:[3,40],body:[20,100]};let skin={};
+// How wide a candle is: all of its place but a small gap, which stays the same however far you zoom in
+const thick=(place,space)=>{if(!space)return Math.ceil(place);const w=Math.max(1,Math.floor(place-Math.min(space,place*.35)+.01));return w>7||w%2?w:w+1<place?w+1:w-1};
+const NORMAL={gap:10,space:2,grid:true},LIMIT={gap:[3,60],space:[0,10]};let skin={};
 const wear=t=>{try{const d=JSON.parse(String(t).slice(0,500));if(d&&typeof d=="object"&&!Array.isArray(d))skin=d}catch{}},style=k=>{const v=skin[k],n=NORMAL[k];return typeof v!=typeof n||v!==v?n:LIMIT[k]?Math.max(LIMIT[k][0],Math.min(LIMIT[k][1],v)):v},keepSkin=()=>{try{localStorage.setItem("skin",JSON.stringify(skin))}catch{}};
 try{wear(localStorage.getItem("skin"))}catch{}
-// Only when and at what price you bought, so the chart can mark it, and how much room your take profit line needs. Not the size, your cash or your account.
+// Only when and at what price you bought, so the chart can mark it, and at which heights it should leave room for your take profit lines. Not the size, your cash or your account.
 // The chart answers with where its price line is. This page draws the take profit there and sends the change itself, so the website can't.
 const tradeNow=()=>{const h=mine("UP")||mine("DOWN");return h?{slug:h.slug,side:h.side,buys:h.buys}:null};let toldTrade="null";
 addEventListener("message",e=>{if(e.source!=frame.contentWindow||!e.data)return;const{kexftp:k,value:v}=e.data;
- if(k=="ready"){frameUp=true;tellFrame(Object.keys(skin).length?{skin:JSON.stringify(skin)}:{})}if(k=="skin"){wear(v);keepSkin();showLook()}if(k=="height"&&v>0)frame.style.height=Math.max(300,Math.min(1600,Math.ceil(v)))+"px";if(k=="marks"&&S){try{post("/api/marks",JSON.parse(v)).catch(()=>{})}catch{}}if(k=="candles"&&(v=="on"||v=="off")){candles=v=="on";try{localStorage.setItem("candles",v)}catch{}}if(k=="price"){const[y,l,r,t,b]=String(v).split(",").map(Number);seen=[y,l,r,t,b].every(isFinite)&&v!==""&&b-t>60&&r-l>60?{y,l,r,t,b}:null;lines()}if(k=="call"){called=String(v).slice(0,60);draw()}});
+ if(k=="ready"){frameUp=true;tellFrame(Object.keys(skin).length?{skin:JSON.stringify(skin)}:{})}if(k=="skin"){wear(v);keepSkin();showLook()}if(k=="height"&&v>0)frame.style.height=Math.max(300,Math.min(1600,Math.ceil(v)))+"px";if(k=="marks"&&S){try{post("/api/marks",JSON.parse(v)).catch(()=>{})}catch{}}if(k=="candles"&&(v=="on"||v=="off")){candles=v=="on";try{localStorage.setItem("candles",v)}catch{}}if(k=="price"){const[y,l,r,t,b,at,lo,hi]=String(v).split(",").map(Number);seen=![y,l,r,t,b].every(isFinite)||v===""||b-t<=60||r-l<=60?null:isFinite(at)&&hi>lo?{l,r,t,b,v:at,lo,hi,unit:"$"}:{l,r,t,b,v:0,lo:y-b,hi:y-t,unit:"px"};lines()}if(k=="call"){called=String(v).slice(0,60);draw()}});
 function showFrame(){const on=framed();for(const[i,h]of[["frame",!on],["facts",on],["size",on],["read",on],["c",on],["zoom",on],["look",on||$("so").getAttribute("aria-expanded")!="true"]])$(i).hidden=h;if(!on)return;
  if(!frame.src){frame.src=SITE_CHART;setTimeout(()=>{if(!frameUp)frame.src="/chart#embed"},6000)}tellFrame()}
 // Where the take profit line is, or why there is none
@@ -259,21 +261,20 @@ function chart(c){const cv=c.cv,g=cv.getContext("2d"),r=cv.getBoundingClientRect
   for(const t of own.tps)if(!(D&&D.from==t.price)&&!(moving&&moving.from==t.price&&moving.slug==own.slug))L.push({p:t.price,q:t.size,t:`Take profit ${signed(gainAt(own,t.price,t.size))}`,c:C("up"),d:[],k:"tp"});
   const m=D||(moving&&moving.slug==own.slug&&moving.side==side?moving:null);if(m)L.push({p:m.p,t:m==moving?`Moving to ${m.p}¢…`:`${m.low?"Can't go lower, take":"Take"} profit ${signed(gainAt(own,m.p,m.q))}`,c:C("up"),d:[],k:"tp",on:true})}
  const last=all.at(-1),held=own&&own.bid!=null,at=held?own.bid:last[4],now={p:at,t:held&&own.entry!=null?`Now ${signed((at-own.entry)*own.size/1e4)}`:"",c:C("ink"),d:[2,3],k:"now"};L.push(now);
- let lo,hi;if(D){lo=Math.min(D.lo,Math.max(0,at-1));hi=Math.max(D.hi,at,D.p+(D.hi-D.lo)*.03)}else if(c.hand)({lo,hi}=c.hand);else{lo=Math.min(...v.map(b=>b[3]));hi=Math.max(...v.map(b=>b[2]));const d=hi-lo||hi*1e-4||1,a=lo-d*1.5,z=hi+d*1.5;for(const{p}of L)if(odds||p>a&&p<z){lo=Math.min(lo,p);hi=Math.max(hi,p)}
-  const e=(hi-lo||d)*.1;lo-=e;hi+=e;if(odds){const m=(lo+hi)/2;lo=Math.max(0,Math.min(lo,m-3));hi=Math.min(100,Math.max(hi,m+3))}
-  else{const f=Math.min(.7,room.up/(h-8)),k=Math.min(.7,room.down/(h-8));if((hi-at)/(hi-lo)<f)hi=(at-f*lo)/(1-f);if((at-lo)/(hi-lo)<k)lo=(at-k*hi)/(1-k)}}
+ let lo,hi;if(D){lo=Math.min(D.lo,Math.max(0,at-1));hi=Math.max(D.hi,at,D.p+(D.hi-D.lo)*.03)}else if(c.hand)({lo,hi}=c.hand);else{lo=Math.min(...v.map(b=>b[3]));hi=Math.max(...v.map(b=>b[2]));const d=hi-lo||hi*1e-4||1,a=lo-d*1.5,z=hi+d*1.5;for(const{p}of L)if(odds||p>a&&p<z){lo=Math.min(lo,p);hi=Math.max(hi,p)}if(!odds)for(const p of levels)if(p>a&&p<z){lo=Math.min(lo,p);hi=Math.max(hi,p)}
+  const e=(hi-lo||d)*.1;lo-=e;hi+=e;if(odds){const m=(lo+hi)/2;lo=Math.max(0,Math.min(lo,m-3));hi=Math.min(100,Math.max(hi,m+3))}}
  const y=p=>(hi-p)/(hi-lo)*(h-8)+4,fmt=p=>odds?+p.toFixed(1)+"¢":p.toLocaleString("en-US",{minimumFractionDigits:pd(),maximumFractionDigits:pd()});
  const raw=(hi-lo)/5,mag=10**Math.floor(Math.log10(raw)),inc=[1,2,5,10].map(k=>k*mag).find(k=>k>=raw);g.textAlign="left";g.lineWidth=1;const grid=style("grid");g.strokeStyle=C("hi");
  for(let p=Math.ceil(lo/inc)*inc;p<=hi;p+=inc){if(odds&&(p<0||p>100))continue;if(grid){g.beginPath();g.moveTo(0,Math.round(y(p))+.5);g.lineTo(w,Math.round(y(p))+.5);g.stroke()}g.fillStyle=C("mute");g.fillText(fmt(p),w+8,y(p)+4)}
  g.textAlign="center";const need=84/step*size,every=[15,30,60,120,300,600,900,1800,3600,7200,14400,21600,43200,86400].find(k=>k>=need)||86400,clock=t=>new Date(t*1000).toLocaleTimeString([],{hour:"numeric",minute:"2-digit",...(size<60?{second:"2-digit"}:{})});
  v.forEach((b,i)=>{const X=Math.round(x(i+i0))+.5;if(b[0]%every||X<30||X>w-24)return;if(grid){g.beginPath();g.moveTo(X,0);g.lineTo(X,h);g.stroke()}g.fillText(clock(b[0]),X,H-7)});
- let bw=Math.max(1,Math.min(60,Math.round(step*style("body")/100)));bw-=bw%2?0:1;g.save();g.beginPath();g.rect(0,0,w,h);g.clip();v.forEach((b,i)=>{const[,o,a,l,e]=b;g.strokeStyle=g.fillStyle=C(e>=o?"up":"down");const X=Math.round(x(i+i0)-bw/2);g.beginPath();g.moveTo(X+bw/2,y(a));g.lineTo(X+bw/2,y(l));g.stroke();const t=y(Math.max(o,e));g.fillRect(X,t,bw,Math.max(1.5,y(Math.min(o,e))-t))});g.restore();
+ const bw=thick(step,style("space"));g.save();g.beginPath();g.rect(0,0,w,h);g.clip();v.forEach((b,i)=>{const[,o,a,l,e]=b;g.strokeStyle=g.fillStyle=C(e>=o?"up":"down");const X=Math.round(x(i+i0)-bw/2);const M=X+Math.floor(bw/2)+.5;g.beginPath();g.moveTo(M,y(a));g.lineTo(M,y(l));g.stroke();const t=y(Math.max(o,e));g.fillRect(X,t,bw,Math.max(1.5,y(Math.min(o,e))-t))});g.restore();
  // labels and price tags make room for each other: the one you drag first, then the price now
  for(const l of L){l.out=l.p>hi?1:l.p<lo?-1:0;if(l.out&&l.t&&l.k=="tp")l.t+=l.out>0?" ▲":" ▼"}const S1=L.filter(l=>!l.out||l.k=="tp"||l.k=="entry"&&own&&!own.tps.length).sort((a,b)=>(b.on||0)-(a.on||0)||(b.k=="now")-(a.k=="now")||(b.k=="tp")-(a.k=="tp")),used=[];
  for(const l of S1){l.y=Math.max(2,Math.min(h-2,y(l.p)));let Y=Math.max(10,Math.min(h-10,l.y));for(let k=0;k<6&&used.some(u=>Math.abs(u-Y)<19);k++){const u=used.find(u=>Math.abs(u-Y)<19);Y=l.y<u&&u>28||u>h-28?u-19:u+19}used.push(Y);l.at=Y}
  for(const l of [...S1].reverse()){g.strokeStyle=l.c;g.lineWidth=l.on?2.5:l.k=="tp"?2:1;g.setLineDash(l.d);g.beginPath();g.moveTo(0,l.y);g.lineTo(w,l.y);g.stroke();g.setLineDash([]);g.lineWidth=1;g.fillStyle=l.c;g.fillRect(w,l.at-9,R,18);g.fillStyle="#0b0f13";g.textAlign="left";g.font="600 12px system-ui,sans-serif";g.fillText(fmt(l.p),w+6,l.at+4);
   if(l.t){const tw=g.measureText(l.t).width+(l.k=="tp"?22:12);g.fillStyle=l.k=="tp"?l.c:C("bg");g.globalAlpha=l.k=="tp"?1:.86;g.fillRect(4,l.at-9,tw,18);g.globalAlpha=1;g.fillStyle=l.k=="tp"?"#06180f":l.c;g.fillText(l.t,l.k=="tp"?20:10,l.at+4);if(l.k=="tp")for(const q of[-3,0,3])g.fillRect(9,l.at+q-.5,7,1.4)}g.font="12px system-ui,sans-serif"}
- c.lines=S1;c.at=odds?null:{y:Math.max(14,Math.min(h-14,y(at))),l:0,r:w,t:4,b:h-4};c.y2p=Y=>hi-(Y-4)/(h-8)*(hi-lo);c.range=[lo,hi];c.w=w;
+ c.lines=S1;c.at=odds?null:{l:0,r:w,t:4,b:h-4,v:at,lo,hi,unit:"$"};c.y2p=Y=>hi-(Y-4)/(h-8)*(hi-lo);c.range=[lo,hi];c.w=w;
  let b=last;const o=c.hover;if(o&&!D){const i=Math.max(0,Math.min(N-1,Math.floor(end-(w-o.x)/step)));b=all[i];if(o.x<w&&o.y<h&&!grabbed(c,o.y,8)){const X=Math.round(x(i))+.5;g.strokeStyle=C("mute");g.setLineDash([4,4]);g.beginPath();g.moveTo(X,0);g.lineTo(X,h);g.moveTo(0,o.y);g.lineTo(w,o.y);g.stroke();g.setLineDash([]);
   const t=clock(b[0]),tw=g.measureText(t).width+14,tx=Math.max(0,Math.min(w-tw,X-tw/2));g.fillStyle=C("ink");g.fillRect(w,o.y-9,R,18);g.fillRect(tx,h+4,tw,18);g.fillStyle="#0b0f13";g.textAlign="left";g.fillText(fmt(c.y2p(o.y)),w+6,o.y+4);g.fillText(t,tx+7,h+17)}}
  read(`Open ${fmt(b[1])}  High ${fmt(b[2])}  Low ${fmt(b[3])}  Close ${fmt(b[4])}`)}
@@ -312,34 +313,43 @@ function panTo(o){const p=pan,c=p.c,dx=o.x-p.x,dy=o.y-p.y;
  cv.addEventListener("wheel",e=>{e.preventDefault();if(drag||!c.n)return;const unit=e.deltaMode==1?33:1;if(Math.abs(e.deltaX)>Math.abs(e.deltaY)){c.back-=e.deltaX*unit/c.w*c.n;return chart(c)}
   resize(c,c.n*Math.exp(Math.max(-120,Math.min(120,e.deltaY*unit))*(e.ctrlKey?.01:.0018)),c.back>0||e.ctrlKey?Math.max(0,Math.min(c.w,at(e).x)):null)},{passive:false})}
 // The settings of the odds charts. The Bitcoin chart has its own copy of these and more, and they change together.
-function showLook(){for(const i of $("look").querySelectorAll("[data-s]")){const v=style(i.dataset.s);if(i.type=="checkbox")i.checked=v;else{i.value=v;i.previousElementSibling.textContent=v+(i.dataset.s=="gap"?" px":"%")}}chart(big)}
+function showLook(){for(const i of $("look").querySelectorAll("[data-s]")){const v=style(i.dataset.s);if(i.type=="checkbox")i.checked=v;else{i.value=v;i.previousElementSibling.textContent=v+" px"}}chart(big)}
 const restyle=d=>{if("gap"in d)big.len=null;skin={...skin,...d};keepSkin();showLook();tellFrame({skin:JSON.stringify(skin)})};
 $("look").oninput=e=>{const k=e.target.dataset.s;if(k)restyle({[k]:e.target.type=="checkbox"?e.target.checked:+e.target.value})};$("sr").onclick=()=>restyle({...NORMAL});
 $("so").onclick=()=>{const on=$("look").hidden;$("look").hidden=!on;$("so").setAttribute("aria-expanded",on)};showLook();
 addEventListener("keydown",e=>{if(e.key=="Escape"&&drag){e.preventDefault();endDrag(false)}});
 const charted=()=>{if(!framed())chart(big);lines()};addEventListener("resize",charted);
-// ---- your take profit on the coin's chart. That chart is in dollars and a take profit is in cents, so the line's distance from
-// the price now is what matters: the same step for every cent, above it for Up and below it for Down. They meet when it sells.
+// ---- your take profit on the coin's chart. That chart is in dollars and a take profit is in cents. So when you buy, each cent gets a
+// fixed number of dollars, counted from the price and the odds at that moment: above the price for Up, below it for Down. From then on the
+// line keeps its level on the chart, like the target does, and doesn't follow every price change. It gets a new level only when you zoom so far
+// that dragging would get too fine or too coarse, or when the price is about to run into it. What sells it is the odds, not this level.
+let pin=null;const levelOf=p=>pin.v+pin.up*(p==null?4:p-pin.bid)*pin.per;
+function hold(h,A){const tall=A.b-A.t,px=(A.hi-A.lo)/tall,up=h.side=="UP"?1:-1,P=h.tps.length?h.tps.map(t=>t.price).filter(p=>p>h.bid):[null],k=pin?pin.per/px:0;
+ if(pin&&pin.slug==h.slug&&pin.side==h.side&&pin.unit==A.unit&&k>1.5&&k<9&&!P.some(p=>(levelOf(p)-A.v)*up<6*px))return;
+ const far=Math.max(1,...P.map(p=>p==null?4:p-h.bid)),each=Math.min(4,tall*.5/far),first=Math.min(...P.map(p=>p==null?4:p-h.bid),far)*each;
+ pin={slug:h.slug,side:h.side,unit:A.unit,up,bid:h.bid,per:each*px,v:A.v+up*Math.max(0,16-first)*px}}
 // While the pointer is on a line, the sealed chart below ignores the mouse, or it would take a fast drag for itself.
 const hush=()=>{frame.style.pointerEvents=drag&&!drag.c||$("lines").querySelector(":hover")?"none":""};
 function lines(){place();hush()}
-function place(){const box=$("lines"),A=of!="COIN"?null:framed()?seen:big.at,h=A&&(mine("UP")||mine("DOWN")),mark=(up,down)=>{if(drag||room.up==up&&room.down==down)return;room={up,down};framed()?tellFrame():chart(big)};
- if(!h||h.bid==null||h.end<=local.now){if(drag&&!drag.c&&!(h&&h.bid==null))return endDrag(false);if(!drag)box.replaceChildren();if(of=="COIN"&&!h)mark(0,0);return}
- const dir=h.side=="UP"?-1:1,tall=A.b-A.t,over=drag&&!drag.c?drag:null,far=Math.max(1,...h.tps.map(t=>t.price-h.bid)),k=over?over.k:Math.min(4,tall*.5/far),need=h.tps.length?Math.ceil((k*far+18)/8)*8:32;mark(dir<0?need:0,dir<0?0:need);
+function place(){const box=$("lines"),A=of!="COIN"?null:framed()?seen:big.at,h=A&&(mine("UP")||mine("DOWN")),mark=v=>{v=v.map(x=>+x.toPrecision(8));if(drag||levels.join()==v.join())return;levels=v;framed()?tellFrame():chart(big)};
+ if(!h||h.bid==null||h.end<=local.now){if(drag&&!drag.c&&!(h&&h.bid==null))return endDrag(false);if(!drag)box.replaceChildren();if(of=="COIN"&&!h&&A)mark([]);return}
+ const dir=h.side=="UP"?-1:1,over=drag&&!drag.c?drag:null;if(!over)hold(h,A);if(!pin)return;
  const m=over&&over.moved?over:moving&&moving.slug==h.slug&&moving.side==h.side?moving:null,L=h.tps.filter(t=>!m||t.price!=m.from).map(t=>({from:t.price,p:t.price,q:t.size}));if(m)L.push({from:m.from,p:m.p,q:m.q,m});if(!L.length)L.push({from:null,q:h.size});
+ mark(L.map(l=>levelOf(l.p)));const B=framed()?A:big.at||A;
  for(const e of[...box.children])if(!L.some(l=>String(l.from)==e.id.slice(3))&&!(over&&over.el==e))e.remove();
- let was=null;for(const l of L){l.y=l.m==over&&over?over.y0+dir*over.k*(l.p-over.at):(big.at&&!framed()?big.at:A).y+dir*(l.p==null?16:k*Math.max(0,l.p-h.bid));l.y=Math.max(A.t+2,Math.min(A.b-2,l.y))}
+ let was=null;for(const l of L){l.y=l.m==over&&over?over.y0+dir*over.k*(l.p-over.at):B.t+(B.hi-levelOf(l.p))/(B.hi-B.lo)*(B.b-B.t);l.y=Math.max(B.t+2,Math.min(B.b-2,l.y))}
  for(const l of L.sort((a,b)=>a.y-b.y)){let e=$("tp-"+l.from);if(!e){e=el("div",{id:"tp-"+l.from},el("span"));handle(e);box.append(e)}
   e.className="tpl"+(l.m?" on":l.p==null?" new":"");e.title=l.p==null?"Drag to set a take profit":"Drag to move your take profit";e.style.cssText=`left:${A.l}px;width:${A.r-A.l}px;top:${l.y-12}px`;
-  const s=e.firstChild;s.textContent="☰ "+(l.p==null?`Drag ${dir<0?"up":"down"} to set a take profit`:l.m&&l.m==moving?`Moving to ${l.p}¢…`:`${l.m&&l.m.low?"Can't go lower, take":"Take"} profit ${ct(l.p)}, ${signed(gainAt(h,l.p,l.q))}`);
+  const s=e.firstChild;s.textContent="☰ "+(l.p==null?`Drag ${dir<0?"up":"down"} to set a take profit`:l.m&&l.m==moving?`Moving to ${l.p}¢…`:`${l.m&&l.m.low?"Can't go lower, take":"Take"} profit ${ct(l.p)}, ${signed(gainAt(h,l.p,l.q))}${l.m?"":`, now ${ct(h.bid)}`}`);
   s.style.left=(was&&l.y-was.y<24?was.end+6:4)+"px";was={y:l.y,end:s.offsetLeft+s.offsetWidth}}}
 // Up or down by the pointer's distance. At the edge of the chart the price keeps going, one cent at a time.
 function pull(y){const d=drag,h=mine(d.side);if(!h)return endDrag(false);const A=framed()?seen:big.at;if(A){d.top=A.t+2;d.end=A.b-2}const dir=d.side=="UP"?-1:1,Y=Math.max(d.top,Math.min(d.end,y)),least=Math.floor(h.bid??0)+1,p=Math.round(d.at+dir*(Y-d.y0)/d.k),out=dir<0?y<=d.top:y>=d.end;
  d.low=p<least;d.p=Math.max(least,Math.min(99,p));clearInterval(d.tick);if(out&&d.p<99)d.tick=setInterval(()=>{if(drag!=d||d.p>=99)return clearInterval(d.tick);d.at++;d.p=Math.min(99,d.p+1);lines()},90);lines()}
 function handle(e){const at=x=>x.clientY-$("lines").getBoundingClientRect().top;
  e.onpointerenter=e.onpointerleave=hush;
- e.onpointerdown=x=>{if(x.button||!x.isPrimary||drag||sending||moving)return;const h=mine("UP")||mine("DOWN"),from=e.id=="tp-null"?null:+e.id.slice(3),t=h&&h.tps.find(t=>t.price==from),A=framed()?seen:big.at;if(!A||!h||h.bid==null||h.end<=local.now||from!=null&&!t)return;x.preventDefault();frame.blur();window.focus(); // so Escape reaches this page and not the sealed chart
-  drag={c:null,el:e,side:h.side,slug:h.slug,from,at:from??h.bid,p:from??Math.floor(h.bid)+1,q:t?t.size:h.size,y0:e.offsetTop+12,off:at(x)-e.offsetTop-12,k:Math.min(4,(A.b-A.t)*.5/Math.max(1,...h.tps.map(t=>t.price-h.bid))),start:x.clientY,moved:false,top:A.t+2,end:A.b-2};e.setPointerCapture(x.pointerId)};
+ e.onpointerdown=x=>{if(x.button||!x.isPrimary||drag||sending||moving)return;const h=mine("UP")||mine("DOWN"),from=e.id=="tp-null"?null:+e.id.slice(3),t=h&&h.tps.find(t=>t.price==from),A=framed()?seen:big.at;if(!A||!h||h.bid==null||h.end<=local.now||from!=null&&!t||!pin)return;x.preventDefault();frame.blur();window.focus(); // so Escape reaches this page and not the sealed chart
+  if(from==null)pin.bid=h.bid; // the dashed line stands for 4 cents above the price at the moment you take hold of it
+  drag={c:null,el:e,side:h.side,slug:h.slug,from,at:from??h.bid+4,p:from??Math.floor(h.bid)+1,q:t?t.size:h.size,y0:e.offsetTop+12,off:at(x)-e.offsetTop-12,k:pin.per/((A.hi-A.lo)/(A.b-A.t)),start:x.clientY,moved:false,top:A.t+2,end:A.b-2};e.setPointerCapture(x.pointerId)};
  e.onpointermove=x=>{if(!drag||drag.el!=e)return;if(Math.abs(x.clientY-drag.start)>3)drag.moved=true;if(drag.moved)pull(at(x)-drag.off)};
  e.onpointerup=()=>{if(drag&&drag.el==e)endDrag(true)};e.onpointercancel=e.onlostpointercapture=()=>{if(drag&&drag.el==e)endDrag(false)}} // the pointer taken away mid-drag changes nothing
 // Did the last markets finish Up or Down?
