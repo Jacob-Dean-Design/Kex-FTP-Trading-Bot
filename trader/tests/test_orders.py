@@ -108,7 +108,7 @@ def test_price_moved_or_thin():
 
 
 def test_sell_all_cancels_take_profit_first():
-    for side, seen, bid, wire in (("UP", 52, 50, "0.48"), ("DOWN", 50, 48, "0.54")):
+    for side, seen, bid, wire in (("UP", 52, 50, "0.30"), ("DOWN", 50, 48, "0.72")):
         t = fresh(); go(t, "/api/buy", side=side, total=20, seen=seen); size = ex.posts[0]["quantity"]
         r = go(t, "/api/sell", side=side, seen=bid, share=1); s = ex.posts[-1]
         assert s["price"]["value"] == wire and s["quantity"] == size, s
@@ -123,9 +123,58 @@ def test_sell_half_puts_take_profit_back():
 
 
 def test_failed_sell_puts_take_profit_back():
-    t = fresh(); go(t, "/api/buy", side="UP", total=20, seen=52); ex.books[SLUG] = ([(30, 100)], ASKS)
+    t = fresh(); go(t, "/api/buy", side="UP", total=20, seen=52); ex.books[SLUG] = ([(29, 100)], ASKS)
     assert "back in place" in no("nothing was sold", go, t, "/api/sell", side="UP", seen=50, share=1)
     a = sync(t); assert [o["price"] for o in a["orders"]] == [62] and a["held"]
+
+
+def falls(bids, asks):
+    """The price moves after the click, just before the sell lands."""
+    real = ex.place
+    def place(body, *a, **k):
+        if "SELL" in body["intent"] and body["tif"].endswith("CANCEL") and "IMMEDIATE" in body["tif"]: ex.books[SLUG] = (bids, asks)
+        return real(body, *a, **k)
+    ex.place = place; return real
+
+
+def test_a_sell_follows_a_falling_price():
+    for side, seen, bid, sees in (("UP", 52, 50, lambda n: ([(50 - n, 500)], [(53 - n, 500)])), ("DOWN", 50, 48, lambda n: ([(49 + n, 500)], [(52 + n, 500)]))):
+        for drop in (0, 3, 9, 20):
+            t = fresh(); go(t, "/api/buy", side=side, total=20, seen=seen); real = falls(*sees(drop))                     # on its way
+            try: r = go(t, "/api/sell", side=side, seen=bid, share=1)
+            finally: ex.place = real
+            assert "at %.1f" % (bid - drop) in r["text"] and flat() and not sync(t)["orders"], (side, drop, r)
+    t = fresh(); go(t, "/api/buy", side="UP", total=20, seen=52); move(t, [(36, 500)], [(38, 500)]); go(t, "/api/sell", side="UP", seen=50, share=1); assert flat()   # the app knew, the page didn't yet
+    t = fresh(); go(t, "/api/buy", side="UP", total=20, seen=52); move(t, [(29, 500)], [(31, 500)]); n = len(ex.posts)
+    no("dropped to 29", go, t, "/api/sell", side="UP", seen=50, share=1); assert len(ex.posts) == n and [o["price"] for o in sync(t)["orders"]] == [62]            # too far: nothing touched
+    go(t, "/api/sell", side="UP", seen=29, share=1); assert flat()                                                                                                  # the next click takes it
+    t = fresh(sell_slip=99); go(t, "/api/buy", side="UP", total=20, seen=52); move(t, [(3, 500)], [(5, 500)]); go(t, "/api/sell", side="UP", seen=50, share=1); assert flat() and ex.posts[-1]["price"]["value"] == "0.01"
+    t = fresh(sell_slip=0); go(t, "/api/buy", side="UP", total=20, seen=52); move(t, [(49, 500)], [(51, 500)]); no("dropped to 49", go, t, "/api/sell", side="UP", seen=50, share=1)
+    t = fresh(); no("moved to 52", go, t, "/api/buy", side="UP", total=20, seen=49); assert not ex.posts                                                           # buys are as strict as before
+    for bad in (-1, 100, "x"): no("check those numbers", t.action, "/api/settings", {"sell_slip": bad})
+    t.action("/api/settings", {"sell_slip": 35}); assert t.settings["sell_slip"] == 35 and t.settings["slip"] == 2
+
+
+def test_a_sell_never_meets_your_own_waiting_buy():
+    t = fresh(tp=False); go(t, "/api/buy", side="UP", total=20, seen=52); go(t, "/api/buy", side="UP", total=5, kind="limit", limit=45)
+    go(t, "/api/sell", side="UP", seen=50, share=1); assert flat() and ex.posts[-1]["price"]["value"] == "0.46"
+    t = fresh(tp=False); go(t, "/api/buy", side="DOWN", total=20, seen=50); go(t, "/api/buy", side="DOWN", total=5, kind="limit", limit=40)
+    go(t, "/api/sell", side="DOWN", seen=48, share=1); assert flat() and ex.posts[-1]["price"]["value"] == "0.59"
+
+
+def test_closing_while_the_price_falls_fast():
+    import threading
+    closed = strict = 0
+    for k in range(20):
+        t = fresh(); go(t, "/api/buy", side="UP", total=20, seen=52); ex.delay = .04; stop = threading.Event()
+        def fall():
+            for p in range(49, 33, -1):
+                if stop.wait(.012): return
+                ex.set(SLUG, [(p, 500)], [(p + 2, 500)])
+        w = threading.Thread(target=fall); w.start(); time.sleep(k * .004)
+        r = go(t, "/api/sell", side="UP", seen=50, share=1); stop.set(); w.join(); ex.delay = 0
+        assert "Sold" in r["text"] and flat() and not sync(t)["orders"], (k, r); closed += 1; strict += float(r["text"].split(" at ")[1].split("¢")[0]) < 48
+    print("     closed %d of %d in a fast fall. With 2 cents of room %d of them would have been refused" % (closed, 20, strict))
 
 
 def test_sell_when_take_profit_already_filled():

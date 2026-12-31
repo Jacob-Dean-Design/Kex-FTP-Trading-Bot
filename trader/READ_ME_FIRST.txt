@@ -17,6 +17,10 @@ GOOD TO KNOW
 - One click on Buy Up or Buy Down sends the order at once. There is no second question.
 - Sell Up and Sell Down sell everything you hold on that side of the market on show, at once.
   A waiting take profit is taken off first, so nothing is sold twice.
+- A sell gets the best price on offer when it arrives. If the price drops while your click is on its way, it still
+  sells, up to 20 cents below the price you clicked. If it has dropped further, nothing is sold and your take profit
+  stays, so click again to take the new price. You can change the 20 in Settings. 99 sells at any price.
+  A buy is stricter: it pays at most 2 cents more than the price you clicked.
 - The amount you type stays until you change it. Practice and real money each keep their own.
 - Your take profit is the green line on the big chart. Drag it to move the take profit. The real order changes
   once, when you let go. Press Escape before letting go to leave it as it was. With no take profit set, drag

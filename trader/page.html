@@ -106,7 +106,8 @@ main .mine{flex:none;border-top:1px solid var(--line);min-height:128px;max-heigh
 <dialog id="dset"><form method="dialog"><h2>Settings</h2>
 <label class="f">Three size buttons ($)<span class="three"><input id="z0" type="number" min="0.01" step="any" aria-label="First size"><input id="z1" type="number" min="0.01" step="any" aria-label="Second size"><input id="z2" type="number" min="0.01" step="any" aria-label="Third size"></span></label>
 <label class="f">Largest single buy ($)<input id="smax" type="number" min="1" step="any"></label>
-<label class="f">Most the price may move against you on a click (¢)<input id="sslip" type="number" min="0" max="10" step="1"></label>
+<label class="f">Most a buy may go above the price you clicked (¢)<input id="sslip" type="number" min="0" max="10" step="1"></label>
+<label class="f">Most a sell may go below the price you clicked (¢, 99 is any price)<input id="ssell" type="number" min="0" max="99" step="1"></label>
 <label class="cell"><input type="checkbox" id="ssite"> Let my KEX-FTP signals website send trades</label>
 <label class="f">Most the website may spend on buys in a day ($)<input id="sday" type="number" min="1" step="any"></label>
 <p class="mute" style="font-size:14px">The website can buy and sell inside the limits above. It never sees your key and can't turn on real money.</p>
@@ -374,8 +375,8 @@ $("kforget").onclick=async()=>{try{await post("/api/forget",{});$("dkey").close(
 $("mode").onclick=async()=>{if(S.mode=="real"){try{await post("/api/mode",{mode:"practice"});rowsKey="";await tick()}catch(e){say(e.message,"down")}return}
  if(!S.key)return $("acct").onclick();const s=S.settings;$("rerr").textContent="";$("rtext").textContent=(s.one_click?`One click is on, so each press of Buy Up or Buy Down sends a real order straight away, up to ${usd(s.max_order)}. There is no second question.`:`The Buy button will send real orders, up to ${usd(s.max_order)} each.`)+(s.tp_on?inUsd()?` A take profit is placed to make ${usd(s.tp_usd)} after fees.`:` A take profit is placed ${s.tp}¢ above each entry.`:" Take profit is off.");$("dreal").showModal()};
 $("rgo").onclick=async()=>{try{await post("/api/mode",{mode:"real",agree:true});$("dreal").close();rowsKey="";say("Real money is on. Start with your smallest size.","down");await tick()}catch(e){$("rerr").textContent=e.message}};
-$("gear").onclick=()=>{const s=S.settings;s.sizes.forEach((v,i)=>$("z"+i).value=v);$("smax").value=s.max_order;$("sslip").value=s.slip;$("ssite").checked=s.site;$("sday").value=s.site_day;$("serr").textContent="";$("dset").showModal()};
-$("sgo").onclick=async()=>{try{await post("/api/settings",{sizes:[0,1,2].map(i=>$("z"+i).value),max_order:$("smax").value,slip:$("sslip").value,site:$("ssite").checked,site_day:$("sday").value});$("dset").close();await tick()}catch(e){$("serr").textContent=e.message}};
+$("gear").onclick=()=>{const s=S.settings;s.sizes.forEach((v,i)=>$("z"+i).value=v);$("smax").value=s.max_order;$("sslip").value=s.slip;$("ssell").value=s.sell_slip;$("ssite").checked=s.site;$("sday").value=s.site_day;$("serr").textContent="";$("dset").showModal()};
+$("sgo").onclick=async()=>{try{await post("/api/settings",{sizes:[0,1,2].map(i=>$("z"+i).value),max_order:$("smax").value,slip:$("sslip").value,sell_slip:$("ssell").value,site:$("ssite").checked,site_day:$("sday").value});$("dset").close();await tick()}catch(e){$("serr").textContent=e.message}};
 for(const[d,b]of[["dkey","kgo"],["dset","sgo"]])$(d).addEventListener("keydown",e=>{if(e.key=="Enter"&&e.target.tagName=="INPUT"){e.preventDefault();$(b).click()}});
 
 let last="",heard=0,drawing=false;

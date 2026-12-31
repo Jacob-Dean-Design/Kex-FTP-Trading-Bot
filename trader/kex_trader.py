@@ -70,7 +70,8 @@ DEFAULTS = {
     "tp_unit": "cents",       # or "dollars": profit after fees on the whole position
     "tp": 10,                 # cents above your entry price
     "tp_usd": 5.0,            # dollars to make
-    "slip": 2,                # most cents a price may move against you and still trade
+    "slip": 2,                # most cents a buy may go above the price you clicked
+    "sell_slip": 20,          # most cents a sell may go below the price you clicked. Wider, because a sell is the way out
     "max_order": 100,         # largest single buy, dollars
     "site": False,            # let the KEX-FTP signals website send trades
     "site_day": 200,          # most the website may spend on buys in one day, dollars
@@ -1496,9 +1497,14 @@ class Trader:
         _, bids = view(self.usable(slug), side)
         if not bids:
             raise Refused("Nobody is buying %s right now, so your take profit was left in place." % side.title())
-        floor = max(1, math.ceil(float(d.get("seen") or 0) - self.settings["slip"]))
+        floor = max(1, math.ceil(float(d.get("seen") or 0) - self.settings["sell_slip"]))
         if bids[0][0] < floor:
             raise Refused("The price dropped to %d¢, so nothing was sold. Click again to accept it." % bids[0][0])
+        # Every buyer above the floor pays their own price. Stop above a waiting buy of your own, so you never trade with yourself.
+        mine = max((int(o["price"]) for o in self.acct[self.mode]["orders"] if o["slug"] == slug and o["side"] == side
+                    and o["action"] == "BUY"), default=0)
+        if mine < bids[0][0]:
+            floor = max(floor, mine + 1)
         share = min(1.0, max(0.01, float(d.get("share") or 1)))
         want = max(1, int(h["size"] * share))
         had = next((o["price"] for o in (self.acct[self.mode]["orders"]) if o["slug"] == slug
@@ -1676,7 +1682,7 @@ class Trader:
                 s["tp_usd"] = round(float(d["tp_usd"]), 2)
                 if not 0.01 <= s["tp_usd"] <= 10000:
                     raise ValueError
-            for k, low, high in (("tp", 1, 98), ("slip", 0, 10)):
+            for k, low, high in (("tp", 1, 98), ("slip", 0, 10), ("sell_slip", 0, 99)):
                 if k in d:
                     s[k] = int(d[k])
                     if not low <= s[k] <= high:
